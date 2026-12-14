@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Gestion d'absence - Reconnaissance faciale</title>
+  <style>
+    body { font-family: Arial, sans-serif; margin: 0; background:#f6f7fb; color:#222; }
+    header { background:#1f4b99; color:#fff; padding:16px 24px; }
+    header h1 { margin:0; font-size:20px; }
+    .container { max-width: 1100px; margin: 24px auto; padding: 0 16px; }
+    .grid { display:grid; grid-template-columns: repeat(auto-fit,minmax(320px,1fr)); gap:16px; }
+    .card { background:#fff; border-radius:8px; padding:16px; box-shadow:0 1px 4px rgba(0,0,0,.08); }
+    h2 { margin-top:0; font-size:16px; color:#1f4b99; }
+    label { display:block; margin:8px 0 4px; font-size:13px; }
+    input, select, button { width:100%; padding:8px; box-sizing:border-box; margin-bottom:8px; }
+    button { background:#1f4b99; color:#fff; border:none; border-radius:4px; cursor:pointer; }
+    button:hover { background:#173a75; }
+    pre { background:#f0f2f6; padding:10px; border-radius:4px; overflow:auto; font-size:12px; max-height:260px; }
+    .row { display:flex; gap:8px; } .row > * { flex:1; }
+    .small { font-size:12px; color:#666; }
+    table { width:100%; border-collapse: collapse; font-size:13px; }
+    th, td { border-bottom:1px solid #eee; padding:6px; text-align:left; }
+    .P { color: #0a7a2f; font-weight: bold; } .A { color: #c0392b; font-weight: bold; }
+    nav { margin-top:8px; } nav a { color:#d7e6ff; margin-right:12px; font-size:13px; }
+  </style>
+</head>
+<body>
+<header>
+  <h1>Gestion d'absence par reconnaissance faciale</h1>
+  <div class="small">OpenStack DevStack · Swift · PostgreSQL · Kafka · FastAPI</div>
+</header>
+<div class="container">
+  <div class="grid">
+    <div class="card">
+      <h2>1) Connexion (enseignant/admin)</h2>
+      <label>Email</label><input id="loginEmail" value="teacher@demo.local" />
+      <label>Mot de passe</label><input id="loginPassword" type="password" value="teacher123" />
+      <button onclick="login()">Se connecter</button>
+      <pre id="loginOut">Non connecté.</pre>
+    </div>
+
+    <div class="card">
+      <h2>2) Créer / voir modules</h2>
+      <label>Code module</label><input id="modCode" value="CLOUD101" />
+      <label>Nom</label><input id="modName" value="Architecture des services cloud" />
+      <button onclick="createModule()">Créer module</button>
+      <button onclick="loadModules()" style="background:#555">Rafraîchir liste</button>
+      <pre id="modulesOut"></pre>
+    </div>
+
+    <div class="card">
+      <h2>3) Ajouter étudiant</h2>
+      <label>Matricule</label><input id="stuNum" value="S004" />
+      <label>Prénom</label><input id="stuFn" value="Nadia" />
+      <label>Nom</label><input id="stuLn" value="Zahra" />
+      <label>Email</label><input id="stuEmail" value="nadia@demo.local" />
+      <label><input type="checkbox" id="stuConsent" checked style="width:auto"/> Consentement biométrique (RGPD)</label>
+      <button onclick="createStudent()">Ajouter étudiant</button>
+      <pre id="studentOut"></pre>
+    </div>
+
+    <div class="card">
+      <h2>4) Inscrire étudiant au module</h2>
+      <label>Student ID (UUID)</label><input id="enStu" placeholder="uuid étudiant" />
+      <label>Module ID (UUID)</label><input id="enMod" placeholder="uuid module" />
+      <label>Année académique</label><input id="enYear" value="2025-2026" />
+      <button onclick="enroll()">Inscrire</button>
+      <pre id="enrollOut"></pre>
+    </div>
+
+    <div class="card">
+      <h2>5) Upload photo de référence (Swift)</h2>
+      <label>Student ID</label><input id="refStu" placeholder="uuid étudiant" />
+      <label>Photo de référence</label><input id="refPhoto" type="file" accept="image/*" />
+      <button onclick="uploadRef()">Uploader vers Swift</button>
+      <div class="small">La photo est stockée dans le conteneur Swift <code>student-references</code>; PostgreSQL ne garde que les métadonnées.</div>
+      <pre id="refOut"></pre>
+    </div>
+
+    <div class="card">
+      <h2>6) Importer liste officielle (CSV)</h2>
+      <label>Module ID</label><input id="olMod" placeholder="uuid module" />
+      <label>Date séance</label><input id="olDate" type="date" />
+      <label>Libellé</label><input id="olLabel" value="Séance 1" />
+      <label>CSV (colonne student_number)</label><input id="olFile" type="file" accept=".csv" />
+      <button onclick="uploadOfficialList()">Importer liste officielle</button>
+      <pre id="olOut"></pre>
+    </div>
+
+    <div class="card">
+      <h2>7) Prendre présence (photo groupe)</h2>
+      <label>Module ID</label><input id="attMod" placeholder="uuid module" />
+      <label>Date séance</label><input id="attDate" type="date" />
+      <label>Official List ID (optionnel)</label><input id="attOl" placeholder="uuid liste officielle" />
+      <label>Photo du groupe (étudiants présents)</label><input id="attPhoto" type="file" accept="image/*" />
+      <button onclick="createAttendance()">Envoyer photo & lancer reconnaissance</button>
+      <div class="small">Flux: upload -> Swift -> Kafka (photo.uploaded) -> face-recognition -> Kafka (face.recognized) -> attendance-service -> PostgreSQL (P/A).</div>
+      <pre id="attOut"></pre>
+    </div>
+
+    <div class="card">
+      <h2>8) Consulter résultat / export</h2>
+      <label>Session ID</label><input id="resSession" placeholder="uuid session" />
+      <div class="row">
+        <button onclick="loadSession()">Voir session</button>
+        <button onclick="loadRecords()" style="background:#555">Voir présences</button>
+      </div>
+      <button onclick="exportCsv()" style="background:#0a7a2f">Exporter CSV (P/A)</button>
+      <pre id="resOut"></pre>
+      <div id="recordsTable"></div>
+    </div>
+  </div>
+
+  <div class="card" style="margin-top:16px;">
+    <h2>Journal</h2>
+    <pre id="log">Prêt.</pre>
+  </div>
+</div>
+
+<script>
+const AUTH = (window.AUTH_API_URL || 'http://localhost:8001');
+const STUDENT = (window.STUDENT_API_URL || 'http://localhost:8002');
+const ATT = (window.ATTENDANCE_API_URL || 'http://localhost:8004');
+let token = localStorage.getItem('token') || '';
+
+function log(msg){ const el=document.getElementById('log'); el.textContent = `[${new Date().toLocaleTimeString()}] ${msg}\n` + el.textContent; }
+function authHeaders(json=true){ const h={}; if(json) h['Content-Type']='application/json'; if(token) h['Authorization']='Bearer '+token; return h; }
+async function show(res, elId){ const t = await res.text(); let out=t; try{ out=JSON.stringify(JSON.parse(t), null, 2);}catch(e){} document.getElementById(elId).textContent=out; return out; }
+
+async function login(){
+  const body={email:loginEmail.value, password:loginPassword.value};
+  const res=await fetch(AUTH+'/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  const data=await res.json(); if(data.access_token){ token=data.access_token; localStorage.setItem('token', token); log('Connecté.'); }
+  loginOut.textContent=JSON.stringify(data,null,2);
+}
+async function createModule(){
+  const res=await fetch(STUDENT+'/modules',{method:'POST',headers:authHeaders(),body:JSON.stringify({code:modCode.value,name:modName.value})});
+  await show(res,'modulesOut'); loadModules();
+}
+async function loadModules(){ const res=await fetch(STUDENT+'/modules',{headers:authHeaders(false)}); await show(res,'modulesOut'); }
+async function createStudent(){
+  const body={student_number:stuNum.value,first_name:stuFn.value,last_name:stuLn.value,email:stuEmail.value,consent_biometric:stuConsent.checked};
+  const res=await fetch(STUDENT+'/students',{method:'POST',headers:authHeaders(),body:JSON.stringify(body)});
+  await show(res,'studentOut');
+}
+async function enroll(){
+  const body={student_id:enStu.value,module_id:enMod.value,academic_year:enYear.value};
+  const res=await fetch(STUDENT+'/enrollments',{method:'POST',headers:authHeaders(),body:JSON.stringify(body)});
+  await show(res,'enrollOut');
+}
+async function uploadRef(){
+  const fd=new FormData(); fd.append('file', refPhoto.files[0]);
+  const res=await fetch(STUDENT+`/students/${encodeURIComponent(refStu.value)}/reference-photo`,{method:'POST',headers:{'Authorization':'Bearer '+token},body:fd});
+  await show(res,'refOut');
+}
+async function uploadOfficialList(){
+  const fd=new FormData(); fd.append('session_date', olDate.value); fd.append('session_label', olLabel.value); fd.append('file', olFile.files[0]);
+  const res=await fetch(STUDENT+`/modules/${encodeURIComponent(olMod.value)}/official-list`,{method:'POST',headers:{'Authorization':'Bearer '+token},body:fd});
+  await show(res,'olOut');
+}
+async function createAttendance(){
+  const fd=new FormData();
+  fd.append('module_id', attMod.value); fd.append('session_date', attDate.value);
+  if(attOl.value) fd.append('official_list_id', attOl.value);
+  fd.append('photo', attPhoto.files[0]);
+  const res=await fetch(ATT+'/sessions',{method:'POST',headers:{'Authorization':'Bearer '+token},body:fd});
+  const txt = await show(res,'attOut');
+  try{ const d=JSON.parse(txt); if(d.session_id){ resSession.value=d.session_id; log('Session créée: '+d.session_id+' (traitement async Kafka)'); } }catch(e){}
+}
+async function loadSession(){
+  const res=await fetch(ATT+`/sessions/${encodeURIComponent(resSession.value)}`,{headers:authHeaders(false)});
+  await show(res,'resOut');
+}
+async function loadRecords(){
+  const res=await fetch(ATT+`/sessions/${encodeURIComponent(resSession.value)}/records`,{headers:authHeaders(false)});
+  const txt = await show(res,'resOut');
+  try{
+    const rows=JSON.parse(txt);
+    let html='<table><tr><th>Matricule</th><th>Nom</th><th>Prénom</th><th>Statut</th><th>Confiance</th></tr>';
+    for(const r of rows){ html+=`<tr><td>${r.student_number}</td><td>${r.last_name}</td><td>${r.first_name}</td><td class="${r.status}">${r.status}</td><td>${r.confidence??''}</td></tr>`; }
+    html+='</table>'; recordsTable.innerHTML=html;
+  }catch(e){ recordsTable.innerHTML=''; }
+}
+function exportCsv(){ window.open(ATT+`/sessions/${encodeURIComponent(resSession.value)}/export.csv`, '_blank'); }
+
+loadModules().catch(()=>{});
+</script>
+</body>
+</html>

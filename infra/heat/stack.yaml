@@ -1,0 +1,180 @@
+heat_template_version: 2018-08-31
+
+description: >
+  Stack Heat pour le projet "Gestion d'absence par reconnaissance faciale".
+  Déploie réseau, security groups, ports et instances Nova pour un cluster K8s
+  (1 master + 2 workers) + une instance DB. Swift est utilisé comme service
+  managé OpenStack (pas de VM dédiée).
+
+parameters:
+  image:
+    type: string
+    default: ubuntu-22.04
+    description: Image Glance (Ubuntu 22.04 avec cloud-init)
+  flavor_master:
+    type: string
+    default: m1.medium
+  flavor_worker:
+    type: string
+    default: m1.large
+  flavor_db:
+    type: string
+    default: m1.medium
+  key_name:
+    type: string
+    description: Nom de la keypair Nova
+  public_net:
+    type: string
+    default: public
+    description: Réseau externe (floating IPs)
+
+resources:
+  net:
+    type: OS::Neutron::Net
+    properties:
+      name: attendance-net
+
+  subnet:
+    type: OS::Neutron::Subnet
+    properties:
+      network_id: { get_resource: net }
+      cidr: 10.50.0.0/24
+      gateway_ip: 10.50.0.1
+      dns_nameservers: [8.8.8.8, 1.1.1.1]
+      name: attendance-subnet
+
+  router:
+    type: OS::Neutron::Router
+    properties:
+      external_gateway_info:
+        network: { get_param: public_net }
+      name: attendance-router
+
+  router_iface:
+    type: OS::Neutron::RouterInterface
+    properties:
+      router_id: { get_resource: router }
+      subnet_id: { get_resource: subnet }
+
+  sg_common:
+    type: OS::Neutron::SecurityGroup
+    properties:
+      description: Base SG (SSH + ICMP + intra-cluster)
+      rules:
+        - {protocol: icmp}
+        - {protocol: tcp, port_range_min: 22, port_range_max: 22}
+        - {protocol: tcp, port_range_min: 1, port_range_max: 65535, remote_mode: remote_group_id}
+
+  sg_web:
+    type: OS::Neutron::SecurityGroup
+    properties:
+      description: HTTP/HTTPS
+      rules:
+        - {protocol: tcp, port_range_min: 80, port_range_max: 80}
+        - {protocol: tcp, port_range_min: 443, port_range_max: 443}
+        - {protocol: tcp, port_range_min: 30000, port_range_max: 32767} # NodePort
+
+  port_master:
+    type: OS::Neutron::Port
+    properties:
+      network_id: { get_resource: net }
+      fixed_ips: [{subnet_id: {get_resource: subnet}}]
+      security_groups: [{get_resource: sg_common}, {get_resource: sg_web}]
+
+  port_worker1:
+    type: OS::Neutron::Port
+    properties:
+      network_id: { get_resource: net }
+      fixed_ips: [{subnet_id: {get_resource: subnet}}]
+      security_groups: [{get_resource: sg_common}, {get_resource: sg_web}]
+
+  port_worker2:
+    type: OS::Neutron::Port
+    properties:
+      network_id: { get_resource: net }
+      fixed_ips: [{subnet_id: {get_resource: subnet}}]
+      security_groups: [{get_resource: sg_common}, {get_resource: sg_web}]
+
+  port_db:
+    type: OS::Neutron::Port
+    properties:
+      network_id: { get_resource: net }
+      fixed_ips: [{subnet_id: {get_resource: subnet}}]
+      security_groups: [{get_resource: sg_common}]
+
+  fip_master:
+    type: OS::Neutron::FloatingIP
+    properties:
+      floating_network: { get_param: public_net }
+      port_id: { get_resource: port_master }
+
+  master:
+    type: OS::Nova::Server
+    properties:
+      name: k8s-master
+      image: { get_param: image }
+      flavor: { get_param: flavor_master }
+      key_name: { get_param: key_name }
+      networks: [{port: {get_resource: port_master}}]
+      user_data_format: RAW
+      user_data: |
+        #cloud-config
+        package_update: true
+        packages: [curl, apt-transport-https, ca-certificates, docker.io]
+        runcmd:
+          - [ sh, -c, "echo 'K8s master bootstrap - install kubeadm/kubelet here or use k3s'" ]
+
+  worker1:
+    type: OS::Nova::Server
+    properties:
+      name: k8s-worker-1
+      image: { get_param: image }
+      flavor: { get_param: flavor_worker }
+      key_name: { get_param: key_name }
+      networks: [{port: {get_resource: port_worker1}}]
+      user_data_format: RAW
+      user_data: |
+        #cloud-config
+        package_update: true
+        packages: [curl, docker.io]
+
+  worker2:
+    type: OS::Nova::Server
+    properties:
+      name: k8s-worker-2
+      image: { get_param: image }
+      flavor: { get_param: flavor_worker }
+      key_name: { get_param: key_name }
+      networks: [{port: {get_resource: port_worker2}}]
+      user_data_format: RAW
+      user_data: |
+        #cloud-config
+        package_update: true
+        packages: [curl, docker.io]
+
+  db:
+    type: OS::Nova::Server
+    properties:
+      name: postgres-db
+      image: { get_param: image }
+      flavor: { get_param: flavor_db }
+      key_name: { get_param: key_name }
+      networks: [{port: {get_resource: port_db}}]
+      user_data_format: RAW
+      user_data: |
+        #cloud-config
+        package_update: true
+        packages: [docker.io]
+
+outputs:
+  master_floating_ip:
+    description: IP flottante du master
+    value: { get_attr: [fip_master, floating_ip_address] }
+  master_private_ip:
+    value: { get_attr: [port_master, fixed_ips, 0, ip_address] }
+  worker1_private_ip:
+    value: { get_attr: [port_worker1, fixed_ips, 0, ip_address] }
+  worker2_private_ip:
+    value: { get_attr: [port_worker2, fixed_ips, 0, ip_address] }
+  db_private_ip:
+    value: { get_attr: [port_db, fixed_ips, 0, ip_address] }

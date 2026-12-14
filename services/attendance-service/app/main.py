@@ -1,0 +1,203 @@
+import logging, uuid, csv, io
+from datetime import datetime
+from fastapi import FastAPI, Depends, HTTPException, UploadFile, File, Form
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import StreamingResponse
+from sqlalchemy import text
+from .config import settings
+from .db import get_db
+from .security import get_current_user, require_role
+from .storage import storage
+from .kafka_utils import publish_event, make_consumer
+import threading, json
+
+logging.basicConfig(level=settings.log_level)
+logger = logging.getLogger(__name__)
+app = FastAPI(title="Attendance Service", version="1.0.0")
+app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_credentials=True, allow_methods=["*"], allow_headers=["*"])
+
+@app.get("/health")
+def health():
+    return {"status": "ok", "service": "attendance-service"}
+
+# --- Create attendance session and upload group photo ---
+@app.post("/sessions")
+async def create_session(
+    module_id: str = Form(...),
+    session_date: str = Form(...),
+    official_list_id: str = Form(None),
+    photo: UploadFile = File(...),
+    db=Depends(get_db),
+    user=Depends(require_role("admin","teacher")),
+):
+    session_id = str(uuid.uuid4())
+    db.execute(text("""
+        INSERT INTO attendance_sessions (id, module_id, teacher_id, official_list_id, session_date, status)
+        VALUES (:id,:m,:t,:ol,:d,'PENDING')
+    """), {"id":session_id,"m":module_id,"t":user.get("sub"),"ol":official_list_id or None,"d":session_date})
+
+    # store photo in Swift/local (NOT in DB)
+    data = await photo.read()
+    key = f"{module_id}/{session_id}/{uuid.uuid4()}_{photo.filename or 'photo.jpg'}"
+    storage.ensure_container(settings.swift_container_photos)
+    meta = storage.put_object(settings.swift_container_photos, key, data, photo.content_type or "image/jpeg")
+
+    photo_id = str(uuid.uuid4())
+    db.execute(text("""
+        INSERT INTO photo_objects (id, session_id, swift_container, swift_object_key, content_type, checksum_sha256, size_bytes, uploaded_by)
+        VALUES (:id,:sid,:c,:k,:ct,:ch,:sz,:u)
+    """), {"id":photo_id,"sid":session_id,"c":meta["container"],"k":meta["key"],"ct":photo.content_type or "image/jpeg","ch":meta["checksum"],"sz":meta["size"],"u":user.get("sub")})
+    db.execute(text("UPDATE attendance_sessions SET status='PROCESSING' WHERE id=:id"), {"id":session_id})
+    db.execute(text("INSERT INTO audit_logs (actor_user_id, action, entity_type, entity_id, details) VALUES (:a,'CREATE_ATTENDANCE_SESSION','attendance_session',:eid,:d::jsonb)"),
+               {"a": user.get("sub"), "eid": session_id, "d": json.dumps({"module_id": module_id, "photo_object_key": key})})
+    db.commit()
+
+    # publish Kafka event for face-recognition-service
+    event = {
+        "session_id": session_id,
+        "module_id": module_id,
+        "official_list_id": official_list_id,
+        "photo_object_id": photo_id,
+        "swift_container": meta["container"],
+        "swift_object_key": meta["key"],
+        "session_date": session_date,
+        "requested_by": user.get("sub"),
+    }
+    try:
+        publish_event(settings.kafka_topic_photo_uploaded, session_id, event)
+    except Exception as e:
+        logger.exception("Kafka publish failed (session still created): %s", e)
+        # session remains PROCESSING; a retry mechanism could re-publish
+
+    return {"session_id": session_id, "photo_object_id": photo_id, "status": "PROCESSING", "object_key": key}
+
+@app.get("/sessions")
+def list_sessions(module_id: str = None, db=Depends(get_db), user=Depends(get_current_user)):
+    if module_id:
+        rows = db.execute(text("""
+            SELECT id::text, module_id::text, session_date, status, official_list_id::text, created_at, completed_at
+            FROM attendance_sessions WHERE module_id=:m ORDER BY created_at DESC
+        """), {"m":module_id}).mappings().all()
+    else:
+        rows = db.execute(text("""
+            SELECT id::text, module_id::text, session_date, status, official_list_id::text, created_at, completed_at
+            FROM attendance_sessions ORDER BY created_at DESC LIMIT 100
+        """)).mappings().all()
+    return [dict(r) for r in rows]
+
+@app.get("/sessions/{session_id}")
+def get_session(session_id: str, db=Depends(get_db), user=Depends(get_current_user)):
+    row = db.execute(text("""
+        SELECT s.id::text, s.module_id::text, s.session_date, s.status, s.official_list_id::text, s.created_at, s.completed_at,
+               m.code as module_code, m.name as module_name
+        FROM attendance_sessions s LEFT JOIN modules m ON m.id=s.module_id
+        WHERE s.id=:id
+    """), {"id":session_id}).mappings().fetchone()
+    if not row: raise HTTPException(404, "Session not found")
+    return dict(row)
+
+@app.get("/sessions/{session_id}/records")
+def get_records(session_id: str, db=Depends(get_db), user=Depends(get_current_user)):
+    rows = db.execute(text("""
+        SELECT ar.id::text, ar.student_id::text, st.student_number, st.first_name, st.last_name,
+               ar.status, ar.source, ar.confidence, ar.decided_at
+        FROM attendance_records ar
+        JOIN students st ON st.id=ar.student_id
+        WHERE ar.session_id=:s ORDER BY st.last_name
+    """), {"s":session_id}).mappings().all()
+    return [dict(r) for r in rows]
+
+@app.get("/sessions/{session_id}/export.csv")
+def export_csv(session_id: str, db=Depends(get_db), user=Depends(get_current_user)):
+    rows = db.execute(text("""
+        SELECT st.student_number, st.first_name, st.last_name, ar.status, ar.confidence
+        FROM attendance_records ar
+        JOIN students st ON st.id=ar.student_id
+        WHERE ar.session_id=:s ORDER BY st.last_name
+    """), {"s":session_id}).mappings().all()
+    output = io.StringIO()
+    writer = csv.writer(output)
+    writer.writerow(["student_number","first_name","last_name","status","confidence"])
+    for r in rows:
+        writer.writerow([r["student_number"], r["first_name"], r["last_name"], r["status"], r["confidence"]])
+    output.seek(0)
+    return StreamingResponse(iter([output.getvalue()]), media_type="text/csv",
+                             headers={"Content-Disposition": f"attachment; filename=attendance_{session_id}.csv"})
+
+# --- Consume recognition results from Kafka and produce final P/A list ---
+def _handle_face_recognized(payload: dict):
+    from .db import SessionLocal
+    db = SessionLocal()
+    try:
+        session_id = payload["session_id"]
+        recognized_student_ids = set(payload.get("recognized_student_ids", []))
+        confidences = payload.get("confidences", {})  # student_id -> confidence
+
+        session = db.execute(text("SELECT module_id::text, official_list_id::text FROM attendance_sessions WHERE id=:id"), {"id":session_id}).mappings().fetchone()
+        if not session:
+            logger.error("Session not found: %s", session_id); return
+        module_id = session["module_id"]
+        official_list_id = session["official_list_id"]
+
+        # Determine the official roster to compare against
+        if official_list_id:
+            roster = db.execute(text("""
+                SELECT s.id::text as student_id FROM official_list_items oli
+                JOIN students s ON s.id=oli.student_id WHERE oli.official_list_id=:l
+            """), {"l":official_list_id}).mappings().all()
+        else:
+            roster = db.execute(text("""
+                SELECT s.id::text as student_id FROM enrollments e
+                JOIN students s ON s.id=e.student_id WHERE e.module_id=:m
+            """), {"m":module_id}).mappings().all()
+
+        roster_ids = [r["student_id"] for r in roster]
+        present = 0
+        absent = 0
+        for sid in roster_ids:
+            status = "P" if sid in recognized_student_ids else "A"
+            conf = confidences.get(sid)
+            if status == "P": present += 1
+            else: absent += 1
+            db.execute(text("""
+                INSERT INTO attendance_records (id, session_id, student_id, status, source, confidence)
+                VALUES (:id,:sess,:stu,:st,'AUTO',:c)
+                ON CONFLICT (session_id, student_id) DO UPDATE SET status=EXCLUDED.status, confidence=EXCLUDED.confidence, decided_at=NOW()
+            """), {"id":str(uuid.uuid4()),"sess":session_id,"stu":sid,"st":status,"c":conf})
+
+        # Also store recognition rows (including unmatched) for audit
+        for rec in payload.get("matches", []):
+            db.execute(text("""
+                INSERT INTO recognition_results (session_id, photo_object_id, student_id, confidence, face_index, matched, raw_payload)
+                VALUES (:sess,:pid,:stu,:c,:fi,:m,:raw::jsonb)
+            """), {"sess":session_id,"pid":payload.get("photo_object_id"),"stu":rec.get("student_id"),"c":rec.get("confidence"),"fi":rec.get("face_index"),"m":rec.get("matched", False),"raw":json.dumps(rec)})
+
+        db.execute(text("UPDATE attendance_sessions SET status='COMPLETED', completed_at=NOW() WHERE id=:id"), {"id":session_id})
+        db.commit()
+
+        # publish sheet generated
+        sheet_event = {"session_id": session_id, "module_id": module_id, "present": present, "absent": absent, "total": len(roster_ids)}
+        try:
+            publish_event(settings.kafka_topic_sheet_generated, session_id, sheet_event)
+        except Exception as e:
+            logger.exception("Failed to publish sheet.generated: %s", e)
+        logger.info("Attendance finalized for session %s: P=%s A=%s", session_id, present, absent)
+    except Exception:
+        logger.exception("Failed to handle face.recognized")
+        db.rollback()
+    finally:
+        db.close()
+
+def _consumer_loop():
+    try:
+        consumer = make_consumer(settings.kafka_topic_face_recognized, "attendance-service")
+        logger.info("Attendance consumer listening on %s", settings.kafka_topic_face_recognized)
+        for msg in consumer:
+            _handle_face_recognized(msg.value)
+    except Exception:
+        logger.exception("Kafka consumer stopped")
+
+@app.on_event("startup")
+def start_consumer():
+    t = threading.Thread(target=_consumer_loop, daemon=True)
+    t.start()

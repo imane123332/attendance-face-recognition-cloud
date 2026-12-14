@@ -1,0 +1,47 @@
+from pydantic_settings import BaseSettings
+
+class Settings(BaseSettings):
+    service_name: str = "service"
+    database_url: str = "postgresql+psycopg2://attendance:attendance_pwd@postgres:5432/attendance"
+    jwt_secret: str = "change-me-in-prod"
+    jwt_algorithm: str = "HS256"
+    jwt_expire_minutes: int = 60
+
+    kafka_bootstrap_servers: str = "kafka:9092"
+    kafka_topic_photo_uploaded: str = "attendance.photo.uploaded"
+    kafka_topic_face_recognized: str = "attendance.face.recognized"
+    kafka_topic_sheet_generated: str = "attendance.sheet.generated"
+
+    storage_backend: str = "local"  # local | swift
+    local_storage_path: str = "/data/storage"
+
+    os_auth_url: str = "http://keystone:5000/v3"
+    os_username: str = "admin"
+    os_password: str = "secret"
+    os_project_name: str = "admin"
+    os_user_domain_name: str = "Default"
+    os_project_domain_name: str = "Default"
+    os_region_name: str = "RegionOne"
+    swift_container_photos: str = "attendance-photos"
+    swift_container_references: str = "student-references"
+
+    auth_service_url: str = "http://auth-service:8001"
+    student_service_url: str = "http://student-service:8002"
+    face_service_url: str = "http://face-recognition-service:8003"
+    attendance_service_url: str = "http://attendance-service:8004"
+
+    face_model_name: str = "Facenet"
+    face_detector_backend: str = "opencv"
+    face_distance_threshold: float = 0.4
+
+    smtp_host: str = "mailhog"
+    smtp_port: int = 1025
+    smtp_from: str = "noreply@attendance.local"
+
+    log_level: str = "INFO"
+
+    class Config:
+        env_file = ".env"
+        extra = "ignore"
+
+settings = Settings()

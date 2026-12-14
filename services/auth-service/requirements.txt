@@ -1,0 +1,15 @@
+﻿fastapi==0.115.2
+uvicorn[standard]==0.30.6
+sqlalchemy==2.0.35
+psycopg2-binary==2.9.9
+pydantic==2.9.2
+pydantic-settings==2.5.2
+python-jose==3.3.0
+passlib[bcrypt]==1.7.4
+python-multipart==0.0.9
+httpx==0.27.2
+kafka-python==2.0.2
+boto3==1.35.29
+python-keystoneclient==5.4.0
+python-swiftclient==4.6.0
+prometheus-client==0.21.0

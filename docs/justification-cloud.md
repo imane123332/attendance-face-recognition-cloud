@@ -1,0 +1,145 @@
+# Justification des choix Cloud — Concepts intégrés
+
+Ce document justifie les choix d'architecture et l'intégration des concepts exigés par l'énoncé.
+
+## 1. Architecture microservices
+
+L'application est décomposée en services indépendants, chacun avec une responsabilité unique :
+
+- **auth-service** : identité applicative, émission JWT, délégation à Keystone.
+- **student-service** : référentiel étudiants/modules/inscriptions/listes officielles, gestion des photos de référence.
+- **face-recognition-service** : traitement ML (détection, embeddings, matching), consommateur Kafka.
+- **attendance-service** : orchestration du flux de présence, comparaison liste officielle, génération P/A, export.
+- **notification-service** : notifications asynchrones.
+- **frontend** : interface web.
+
+**Justification** : séparation des responsabilités, déploiement indépendant, mise à l'échelle ciblée (le service de reconnaissance faciale peut scaler sans impacter les autres), tolérance aux pannes (un service down n'empêche pas tout le système), facilité de maintenance.
+
+## 2. OpenStack DevStack comme socle cloud
+
+| Service | Rôle | Justification |
+|---|---|---|
+| **Keystone** | Identity / IAM | Point central d'authentification et de gestion des rôles/projets. Évite une gestion d'identité ad hoc et répond à l'exigence IAM cloud. |
+| **Nova** | Compute (VMs) | Héberge les nœuds Kubernetes et/ou les services. Fournit le calcul IaaS. |
+| **Neutron** | Réseau | Isole l'application dans un réseau privé, gère sous-réseaux, routeur, floating IPs, security groups (pare-feu). |
+| **Glance** | Images | Stocke l'image OS (Ubuntu) utilisée pour bootstraper les VM Nova. |
+| **Swift** | Stockage objet | Stocke les photos (objets binaires) de façon durable, scalable et accessible via API HTTP. C'est l'équivalent Blob Storage exigé. |
+| **Heat** | Orchestration | Décrit l'infrastructure en template (IaC) : réseau, ports, SG, instances. Reproductible et versionné. |
+
+Le fichier `infra/devstack/local.conf` active Swift et Heat. Le template `infra/heat/stack.yaml` provisionne l'infra.
+
+## 3. Conteneurisation et orchestration (Docker + Kubernetes)
+
+- **Docker** : chaque microservice a son `Dockerfile`. Image immuable, portable, même comportement en dev/prod.
+- **Docker Compose** : environnement local complet (Postgres, Kafka, services, frontend, MailHog) pour développement/démo.
+- **Kubernetes** : déploiement cible sur DevStack (manifests `infra/k8s/`). Apporte :
+  - **Scalabilité horizontale** : `replicas` + HPA.
+  - **Haute disponibilité** : plusieurs replicas, `readinessProbe`/`livenessProbe`, redémarrage automatique.
+  - **Rolling updates** : mises à jour sans interruption.
+  - **Isolation** : namespace `attendance`, ConfigMaps/Secrets.
+  - **Service discovery** : DNS interne (`auth-service:8001`, etc.).
+
+## 4. IaaS / PaaS / SaaS — justification
+
+| Composant | Modèle | Justification |
+|---|---|---|
+| Nova/Neutron/Glance/Swift (DevStack) | **IaaS** | L'équipe contrôle les VM, le réseau, les images et le stockage objet. Flexibilité maximale pour installer K8s et les services. |
+| Kubernetes (sur les VM) | **PaaS** (ou CaaS) | Fournit une plateforme d'exécution des conteneurs : scheduling, scaling, self-healing, sans gérer chaque VM manuellement pour chaque service. |
+| PostgreSQL / Kafka déployés en conteneurs | **PaaS-like** (self-managed) sur IaaS | On exploite des images/services prêts à déployer ; en production on pourrait choisir un DBaaS/Kafka managé. |
+| Frontend web d'absence | **SaaS** (du point de vue utilisateur final) | L'enseignant utilise l'application via navigateur, sans installer ni gérer l'infrastructure. |
+| Keystone (Identity) | **SaaS/IAM service** côté plateforme | Service d'identité consommé via API. |
+
+## 5. Stockage objet OpenStack Swift
+
+- **Conteneurs** : `attendance-photos` (photos de séance) et `student-references` (photos de référence).
+- **Pourquoi Swift** : adapté aux objets binaires volumineux (images), scalable, durable, accès HTTP API, métadonnées par objet, pas de surcharge sur la DB relationnelle.
+- **Ce qui est stocké** : uniquement les fichiers image (JPEG/PNG).
+- **Ce qui N'est PAS dans Swift** : données structurées (étudiants, présences, listes) -> PostgreSQL.
+- **Sécurité** : conteneurs privés (ACL), accès via credentials Keystone/service, chiffrement au repos côté Swift (SSE/config DevStack), URLs temporaires possibles (TempURL) pour accès contrôlé.
+- **Rétention** : politique configurable (suppression après N jours / après fin d'année académique) pour limiter les données biométriques (RGPD). Les objets peuvent être supprimés par le service lors de l'exercice du droit à l'effacement.
+- **Implémentation** : `storage.py` abstrait Swift/local. En prod DevStack, `STORAGE_BACKEND=swift` + credentials Keystone.
+
+## 6. Base de données PostgreSQL
+
+PostgreSQL stocke uniquement les données structurées :
+- référentiel : `users`, `students`, `modules`, `enrollments`;
+- photos : `reference_photos`, `photo_objects` (métadonnées + clé Swift, **pas le binaire**);
+- listes officielles : `official_lists`, `official_list_items`;
+- présence : `attendance_sessions`, `recognition_results`, `attendance_records`;
+- audit : `audit_logs`.
+
+**Justification** : intégrité référentielle (FK), transactions ACID, requêtes SQL pour croiser liste officielle / reconnus / inscrits, indexation, contraintes (P/A, unicité). Remplace toute base NoSQL comme demandé.
+
+## 7. Messagerie événementielle avec Kafka
+
+Topics :
+- `attendance.photo.uploaded` : déclenche la reconnaissance (producteur: attendance-service, consommateur: face-recognition-service).
+- `attendance.face.recognized` : transporte les résultats de matching (producteur: face-recognition-service, consommateur: attendance-service).
+- `attendance.sheet.generated` : déclenche la notification (producteur: attendance-service, consommateur: notification-service).
+
+**Justification** :
+- **Découplage** : l'upload ne dépend pas du temps de traitement ML.
+- **Absorption des pics** : plusieurs photos/séances peuvent être déposées; Kafka bufferise.
+- **Résilience** : si le service face est temporairement down, les messages restent dans le topic.
+- **Scalabilité** : plusieurs consommateurs dans un consumer group pour paralléliser.
+- **Traçabilité** : événements rejouables (offsets).
+
+## 8. Élasticité et autoscaling
+
+- **HPA Kubernetes** sur `face-recognition-service` (CPU/mémoire, min 2, max 10) : c'est le service le plus coûteux (ML) et le plus sujet aux pics (fin de cours, plusieurs séances).
+- **HPA** sur `attendance-service` (min 2, max 6).
+- **Métriques** : Prometheus collecte CPU/mémoire et métriques applicatives; HPA utilise metrics-server.
+- **Côté infra** : sur DevStack/OpenStack, on peut ajouter des workers Nova (Heat stack update) ou utiliser Magnum pour autoscaling de cluster (option d'extension).
+
+## 9. Haute disponibilité et tolérance aux pannes
+
+- **Replicas >= 2** pour les services critiques (auth, student, attendance, face, frontend).
+- **Kubernetes** : restart automatique, readiness/liveness probes, rolling updates.
+- **PostgreSQL** : en production, réplication primary/standby (ou Patroni/CNPG). Le manifeste fourni est single-instance pour la démo; l'architecture prévoit la réplication.
+- **Kafka** : en production, multi-broker + replication factor > 1. Démo single-broker.
+- **Swift** : conçu pour la durabilité via réplication/ring (config DevStack simplifiée en lab).
+- **Load balancing** : Service K8s + Ingress NGINX ; Neutron LBaaS/Octavia possible côté OpenStack.
+- **Découplage Kafka** : masque les pannes temporaires des consommateurs.
+
+## 10. Sécurité cloud
+
+- **IAM** : Keystone comme source d'identité; mapping rôles Keystone -> rôles applicatifs (admin/teacher/student). JWT applicatif court (exp).
+- **Secrets** : Kubernetes Secrets, variables d'environnement injectées, `.env` non commité (seulement `.env.example`).
+- **Chiffrement en transit** : HTTPS/TLS à l'Ingress (cert-manager en prod) ; communication interne cluster.
+- **Chiffrement au repos** : Swift SSE, volumes chiffrés (Cinder/LUKS selon config), DB sur volume protégé.
+- **RGPD / biométrie** :
+  - consentement explicite (`consent_biometric`, `consent_at`);
+  - finalité limitée (présence au cours);
+  - minimisation (embeddings nécessaires au matching, pas de conservation inutile);
+  - rétention configurable (politique de purge des photos/embeddings);
+  - droit d'accès/suppression (suppression objet Swift + lignes DB + embedding);
+  - audit (`audit_logs`).
+- **Réseau** : Security Groups Neutron (SSH/HTTP/HTTPS uniquement), réseau privé.
+- **Moindre privilège** : comptes de service distincts, RBAC K8s.
+
+## 11. Observabilité
+
+- **Logs** : logs structurés (stdout) collectés par Loki/Promtail (ou ELK). Corrélation par `session_id`.
+- **Métriques** : endpoints `/health`, Prometheus scraping, métriques système (CPU/mem, pods) + applicatives (latence, nb sessions, nb visages, événements Kafka).
+- **Traces** : OpenTelemetry (OTLP) envisagé pour tracer le flux photo->kafka->face->kafka->attendance.
+- **Alertes** : Alertmanager (pod crashloop, latence élevée, lag Kafka, échecs de reconnaissance, disque).
+
+## 12. CI/CD
+
+Pipeline GitHub Actions (`.github/workflows/ci.yml`) :
+1. **Lint/Test** : install deps, tests unitaires (pytest), vérification syntaxe.
+2. **Build** : build images Docker pour chaque service.
+3. **Push** : push vers registre (GHCR) sur tag/main.
+4. **Deploy** : `kubectl apply -k infra/k8s/` ou Helm (avec secrets fournis par l'environnement CI).
+
+**Justification** : reproductibilité, réduction des erreurs manuelles, traçabilité des déploiements.
+
+## 13. Optimisation des coûts et des ressources
+
+- **Autoscaling** : scale down hors pics (nuits/week-ends) -> moins de ressources.
+- **Dimensionnement** : requests/limits K8s adaptés (face service plus gourmand, frontend léger).
+- **Swift lifecycle/rétention** : suppression automatique des photos anciennes (ex. 90 jours ou fin semestre) pour réduire stockage.
+- **Stockage objet vs bloc** : Swift moins coûteux/adapté pour images que volumes bloc ou BLOB DB.
+- **Kafka** : rétention des topics limitée.
+- **Images Docker** : bases slim, couches optimisées.
+- **DevStack/lab** : single-node possible; prod: dimensionner selon nombre d'étudiants/séances.

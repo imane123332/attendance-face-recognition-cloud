@@ -1,0 +1,29 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: attendance-ingress
+  namespace: attendance
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-body-size: "20m"
+spec:
+  ingressClassName: nginx
+  rules:
+  - host: attendance.local
+    http:
+      paths:
+      - path: /
+        pathType: Prefix
+        backend:
+          service: {name: frontend, port: {number: 80}}
+      - path: /api/auth
+        pathType: Prefix
+        backend:
+          service: {name: auth-service, port: {number: 8001}}
+      - path: /api/students
+        pathType: Prefix
+        backend:
+          service: {name: student-service, port: {number: 8002}}
+      - path: /api/attendance
+        pathType: Prefix
+        backend:
+          service: {name: attendance-service, port: {number: 8004}}

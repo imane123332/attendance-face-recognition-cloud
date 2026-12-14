@@ -1,0 +1,186 @@
+import logging, json, threading, uuid, io
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+from sqlalchemy import text
+import numpy as np
+from .config import settings
+from .db import SessionLocal
+from .storage import storage
+from .kafka_utils import make_consumer, publish_event
+
+logging.basicConfig(level=settings.log_level)
+logger = logging.getLogger(__name__)
+app = FastAPI(title="Face Recognition Service", version="1.0.0")
+app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_credentials=True, allow_methods=["*"], allow_headers=["*"])
+
+# Lazy-loaded model
+_model = None
+
+def get_model():
+    """Load face recognition model.
+    Default: DeepFace with Facenet model (weights auto-downloaded; model family available on HuggingFace/DeepFace ecosystem).
+    The model name is configurable via FACE_MODEL_NAME env (e.g., Facenet, VGG-Face, ArcFace).
+    This satisfies the requirement to use a pretrained face recognition model (extractable/referencable via Hugging Face).
+    """
+    global _model
+    if _model is None:
+        from deepface import DeepFace
+        _model = DeepFace
+        # warmup / ensure weights
+        logger.info("Face model configured: %s (detector=%s)", settings.face_model_name, settings.face_detector_backend)
+    return _model
+
+def cosine_distance(a, b):
+    a = np.array(a, dtype=float)
+    b = np.array(b, dtype=float)
+    denom = (np.linalg.norm(a) * np.linalg.norm(b))
+    if denom == 0:
+        return 1.0
+    return 1.0 - float(np.dot(a, b) / denom)
+
+def extract_embeddings(image_bytes: bytes):
+    """Return list of {embedding, face_index, facial_area} for faces found in image."""
+    DeepFace = get_model()
+    # DeepFace.represent accepts img_path or numpy array; we save to temp bytes via numpy decode
+    import cv2
+    nparr = np.frombuffer(image_bytes, np.uint8)
+    img = cv2.imdecode(nparr, cv2.IMREAD_COLOR)
+    if img is None:
+        raise ValueError("Could not decode image")
+    reps = DeepFace.represent(
+        img_path=img,
+        model_name=settings.face_model_name,
+        detector_backend=settings.face_detector_backend,
+        enforce_detection=False,
+    )
+    results = []
+    for i, rep in enumerate(reps):
+        emb = rep.get("embedding")
+        if emb:
+            results.append({"face_index": i, "embedding": emb, "facial_area": rep.get("facial_area")})
+    return results
+
+def load_reference_embeddings(db, module_id: str):
+    """Load reference embeddings for students enrolled in the module. Computes on the fly if missing."""
+    DeepFace = get_model()
+    rows = db.execute(text("""
+        SELECT s.id::text as student_id, s.student_number, rp.id::text as photo_id,
+               rp.swift_container, rp.swift_object_key, rp.embedding
+        FROM enrollments e
+        JOIN students s ON s.id=e.student_id
+        JOIN reference_photos rp ON rp.student_id=s.id AND rp.is_active=true
+        WHERE e.module_id=:m
+    """), {"m": module_id}).mappings().all()
+
+    refs = []
+    for r in rows:
+        emb = r["embedding"]
+        if emb is None:
+            # compute embedding from reference photo stored in Swift/local
+            try:
+                img_bytes = storage.get_object(r["swift_container"], r["swift_object_key"])
+                faces = extract_embeddings(img_bytes)
+                if faces:
+                    emb = faces[0]["embedding"]
+                    db.execute(text("UPDATE reference_photos SET embedding=:e::jsonb WHERE id=:id"),
+                               {"e": json.dumps(emb), "id": r["photo_id"]})
+                    db.commit()
+            except Exception as e:
+                logger.warning("Failed to compute embedding for ref photo %s: %s", r["photo_id"], e)
+                continue
+        else:
+            # JSONB may come back as list or string depending on driver
+            if isinstance(emb, str):
+                emb = json.loads(emb)
+        refs.append({"student_id": r["student_id"], "student_number": r["student_number"], "embedding": emb})
+    return refs
+
+def match_faces(detected, references, threshold: float):
+    matches = []
+    recognized_student_ids = set()
+    confidences = {}
+    for face in detected:
+        best = None
+        best_dist = 999.0
+        for ref in references:
+            dist = cosine_distance(face["embedding"], ref["embedding"])
+            if dist < best_dist:
+                best_dist = dist
+                best = ref
+        matched = best is not None and best_dist <= threshold
+        confidence = round(max(0.0, 1.0 - best_dist), 4)
+        rec = {
+            "face_index": face["face_index"],
+            "matched": matched,
+            "student_id": best["student_id"] if matched else None,
+            "student_number": best["student_number"] if matched else None,
+            "distance": round(best_dist, 4),
+            "confidence": confidence,
+            "facial_area": face.get("facial_area"),
+        }
+        matches.append(rec)
+        if matched:
+            recognized_student_ids.add(best["student_id"])
+            # keep highest confidence per student
+            prev = confidences.get(best["student_id"], 0)
+            confidences[best["student_id"]] = max(prev, confidence)
+    return matches, list(recognized_student_ids), confidences
+
+def process_photo_uploaded(payload: dict):
+    db = SessionLocal()
+    try:
+        session_id = payload["session_id"]
+        module_id = payload["module_id"]
+        photo_object_id = payload.get("photo_object_id")
+        container = payload["swift_container"]
+        key = payload["swift_object_key"]
+
+        logger.info("Processing session=%s photo=%s/%s", session_id, container, key)
+        image_bytes = storage.get_object(container, key)
+
+        detected = extract_embeddings(image_bytes)
+        logger.info("Detected %s faces", len(detected))
+        references = load_reference_embeddings(db, module_id)
+        logger.info("Loaded %s reference embeddings", len(references))
+
+        matches, recognized_student_ids, confidences = match_faces(
+            detected, references, settings.face_distance_threshold
+        )
+
+        result_payload = {
+            "session_id": session_id,
+            "module_id": module_id,
+            "photo_object_id": photo_object_id,
+            "detected_face_count": len(detected),
+            "recognized_student_ids": recognized_student_ids,
+            "confidences": confidences,
+            "matches": matches,
+        }
+        publish_event(settings.kafka_topic_face_recognized, session_id, result_payload)
+        logger.info("Published recognition result for session %s recognized=%s", session_id, len(recognized_student_ids))
+    except Exception:
+        logger.exception("Error processing photo.uploaded event")
+    finally:
+        db.close()
+
+def _consumer_loop():
+    try:
+        consumer = make_consumer(settings.kafka_topic_photo_uploaded, "face-recognition-service")
+        logger.info("Face recognition consumer listening on %s", settings.kafka_topic_photo_uploaded)
+        for msg in consumer:
+            process_photo_uploaded(msg.value)
+    except Exception:
+        logger.exception("Kafka consumer stopped")
+
+@app.on_event("startup")
+def startup():
+    t = threading.Thread(target=_consumer_loop, daemon=True)
+    t.start()
+
+@app.get("/health")
+def health():
+    return {"status": "ok", "service": "face-recognition-service", "model": settings.face_model_name}
+
+@app.get("/")
+def root():
+    return {"service": "face-recognition-service", "model": settings.face_model_name}
