@@ -71,7 +71,7 @@ async def upload_reference_photo(student_id: str, file: UploadFile = File(...), 
         INSERT INTO reference_photos (id, student_id, swift_container, swift_object_key, content_type, checksum_sha256, size_bytes)
         VALUES (:id,:sid,:c,:k,:ct,:ch,:sz)
     """), {"id":photo_id,"sid":student_id,"c":meta["container"],"k":meta["key"],"ct":file.content_type or "image/jpeg","ch":meta["checksum"],"sz":meta["size"]})
-    db.execute(text("INSERT INTO audit_logs (actor_user_id, action, entity_type, entity_id, details) VALUES (:a,'UPLOAD_REFERENCE_PHOTO','reference_photo',:eid,:d::jsonb)"),
+    db.execute(text("INSERT INTO audit_logs (actor_user_id, action, entity_type, entity_id, details) VALUES (:a,'UPLOAD_REFERENCE_PHOTO','reference_photo',:eid,CAST(:d AS jsonb))"),
                {"a": user.get("sub"), "eid": photo_id, "d": '{"student_id":"%s"}' % student_id})
     db.commit()
     return {"id": photo_id, "student_id": student_id, "object_key": key, "container": meta["container"]}

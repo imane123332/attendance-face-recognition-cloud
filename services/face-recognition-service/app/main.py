@@ -6,7 +6,7 @@ import numpy as np
 from .config import settings
 from .db import SessionLocal
 from .storage import storage
-from .kafka_utils import make_consumer, publish_event
+from .kafka_utils import make_consumer, publish_event, consume_forever
 
 logging.basicConfig(level=settings.log_level)
 logger = logging.getLogger(__name__)
@@ -82,7 +82,7 @@ def load_reference_embeddings(db, module_id: str):
                 faces = extract_embeddings(img_bytes)
                 if faces:
                     emb = faces[0]["embedding"]
-                    db.execute(text("UPDATE reference_photos SET embedding=:e::jsonb WHERE id=:id"),
+                    db.execute(text("UPDATE reference_photos SET embedding=CAST(:e AS jsonb) WHERE id=:id"),
                                {"e": json.dumps(emb), "id": r["photo_id"]})
                     db.commit()
             except Exception as e:
@@ -160,17 +160,19 @@ def process_photo_uploaded(payload: dict):
         logger.info("Published recognition result for session %s recognized=%s", session_id, len(recognized_student_ids))
     except Exception:
         logger.exception("Error processing photo.uploaded event")
+        # do not leave the session stuck in PROCESSING
+        try:
+            db.rollback()
+            if payload.get("session_id"):
+                db.execute(text("UPDATE attendance_sessions SET status='FAILED' WHERE id=:id"), {"id": payload["session_id"]})
+                db.commit()
+        except Exception:
+            logger.exception("Could not mark session as FAILED")
     finally:
         db.close()
 
 def _consumer_loop():
-    try:
-        consumer = make_consumer(settings.kafka_topic_photo_uploaded, "face-recognition-service")
-        logger.info("Face recognition consumer listening on %s", settings.kafka_topic_photo_uploaded)
-        for msg in consumer:
-            process_photo_uploaded(msg.value)
-    except Exception:
-        logger.exception("Kafka consumer stopped")
+    consume_forever(settings.kafka_topic_photo_uploaded, "face-recognition-service", process_photo_uploaded)
 
 @app.on_event("startup")
 def startup():

@@ -2,7 +2,7 @@ import logging, threading, json
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from .config import settings
-from .kafka_utils import make_consumer
+from .kafka_utils import make_consumer, consume_forever
 
 logging.basicConfig(level=settings.log_level)
 logger = logging.getLogger(__name__)
@@ -44,13 +44,7 @@ def send_notification(payload: dict):
         logger.info("SMTP notification skipped/failed (non-blocking): %s", e)
 
 def _consumer_loop():
-    try:
-        consumer = make_consumer(settings.kafka_topic_sheet_generated, "notification-service")
-        logger.info("Notification consumer listening on %s", settings.kafka_topic_sheet_generated)
-        for msg in consumer:
-            send_notification(msg.value)
-    except Exception:
-        logger.exception("Kafka consumer stopped")
+    consume_forever(settings.kafka_topic_sheet_generated, "notification-service", send_notification)
 
 @app.on_event("startup")
 def startup():
