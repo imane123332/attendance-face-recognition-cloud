@@ -26,6 +26,10 @@ spec:
           valueFrom: {secretKeyRef: {name: attendance-secrets, key: POSTGRES_PASSWORD}}
         volumeMounts:
         - {name: pgdata, mountPath: /var/lib/postgresql/data}
+        - {name: initdb, mountPath: /docker-entrypoint-initdb.d, readOnly: true}
+      volumes:
+      - name: initdb
+        configMap: {name: postgres-init}
   volumeClaimTemplates:
   - metadata: {name: pgdata}
     spec:

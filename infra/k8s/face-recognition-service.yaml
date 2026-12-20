@@ -15,8 +15,8 @@ spec:
     spec:
       containers:
       - name: face-recognition-service
-        image: ghcr.io/your-org/attendance-face:latest
-        imagePullPolicy: IfNotPresent
+        image: ghcr.io/imane123332/attendance-face:latest
+        imagePullPolicy: Always
         ports:
         - containerPort: 8003
         envFrom:

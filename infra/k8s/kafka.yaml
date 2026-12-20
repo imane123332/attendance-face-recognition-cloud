@@ -8,6 +8,7 @@ spec:
   template:
     metadata: {labels: {app: zookeeper}}
     spec:
+      enableServiceLinks: false
       containers:
       - name: zookeeper
         image: confluentinc/cp-zookeeper:7.6.1
@@ -32,6 +33,7 @@ spec:
   template:
     metadata: {labels: {app: kafka}}
     spec:
+      enableServiceLinks: false
       containers:
       - name: kafka
         image: confluentinc/cp-kafka:7.6.1

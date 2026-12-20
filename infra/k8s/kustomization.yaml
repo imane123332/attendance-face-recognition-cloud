@@ -4,7 +4,6 @@ namespace: attendance
 resources:
   - namespace.yaml
   - configmap.yaml
-  - secret.example.yaml
   - postgres.yaml
   - kafka.yaml
   - auth-service.yaml
@@ -15,3 +14,8 @@ resources:
   - frontend.yaml
   - hpa.yaml
   - ingress.yaml
+configMapGenerator:
+  - name: postgres-init
+    files:
+      - db-init/001_schema.sql
+      - db-init/002_seed.sql

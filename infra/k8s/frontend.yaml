@@ -15,7 +15,7 @@ spec:
     spec:
       containers:
       - name: frontend
-        image: ghcr.io/your-org/attendance-frontend:latest
+        image: ghcr.io/imane123332/attendance-frontend:latest
         ports:
         - containerPort: 80
         resources:
