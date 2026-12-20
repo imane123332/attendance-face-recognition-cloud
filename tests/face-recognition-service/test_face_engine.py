@@ -10,8 +10,6 @@ from pathlib import Path
 
 import pytest
 
-SERVICE = Path(__file__).resolve().parents[1] / "services" / "face-recognition-service"
-sys.path.insert(0, str(SERVICE))
 
 np = pytest.importorskip("numpy")
 pytest.importorskip("cv2")

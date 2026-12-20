@@ -117,7 +117,7 @@ Résumé :
 - [x] Documentation technique (`docs/justification-cloud.md`)
 - [x] Guide d'utilisation / démo (`docs/guide-utilisation.md`)
 - [x] Manifests DevStack/Heat/K8s (`infra/`)
-- [x] Pipeline CI/CD (`.github/workflows/ci.yml`)
+- [x] Pipeline CI/CD (`.github/workflows/ci.yml`) : lint, tests par service sur PostgreSQL, test de bout en bout, images + Trivy, déploiement DevStack ([docs/ci-cd.md](docs/ci-cd.md)). Tests en local : `scripts/run-tests.sh`
 
 ## Licence
 Projet pédagogique.

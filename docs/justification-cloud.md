@@ -144,10 +144,13 @@ impossible de savoir où une photo s'est bloquée. Les métriques alimentent aus
 ## 12. CI/CD
 
 Pipeline GitHub Actions (`.github/workflows/ci.yml`) :
-1. **Lint/Test** : install deps, tests unitaires (pytest), vérification syntaxe.
-2. **Build** : build images Docker pour chaque service.
-3. **Push** : push vers registre (GHCR) sur tag/main.
-4. **Deploy** : `kubectl apply -k infra/k8s/` ou Helm (avec secrets fournis par l'environnement CI).
+1. **Lint** : erreurs Python (ruff), docker compose, manifests Kubernetes (kubeconform), règles Prometheus (promtool), scripts shell (shellcheck).
+2. **Tests** : un job par microservice, tests unitaires et d'API sur un vrai PostgreSQL, couverture de code ; vrai modèle Hugging Face pour la reconnaissance.
+3. **E2E** : toute la pile docker-compose, photo de groupe → feuille P/A attendue.
+4. **Images** : build, scan de vulnérabilités Trivy, push sur GHCR (tag = commit) pour `main` et les tags `v*`.
+5. **Deploy** : `kubectl apply -k infra/k8s/` sur le k3s de DevStack avec les images du commit testé, via un runner auto-hébergé.
+
+Détails : `docs/ci-cd.md`.
 
 **Justification** : reproductibilité, réduction des erreurs manuelles, traçabilité des déploiements.
 
