@@ -13,6 +13,8 @@ Automatiser la prise de présence à partir d'une photo des étudiants présents
 
 ## Architecture (microservices)
 
+![Architecture](docs/images/architecture.png)
+
 | Service | Rôle | Port |
 |---|---|---|
 | `frontend` | UI web (prise/envoi photo, consultation présences) | 3000 |
@@ -113,7 +115,10 @@ Résumé :
 
 ## Livrables
 - [x] Application fonctionnelle (stack docker-compose + services)
-- [x] Schéma d'architecture cloud (`docs/architecture.md`)
+- [x] Schéma d'architecture cloud ([docs/images/architecture.png](docs/images/architecture.png), détails dans `docs/architecture.md`)
+- [x] Rapport du mini-projet ([docs/rapport/rapport.md](docs/rapport/rapport.md)) avec les prompts IA ([docs/prompts-ia.md](docs/prompts-ia.md))
+- [x] Présentation de soutenance ([docs/rapport/Presentation_Soutenance.pptx](docs/rapport/Presentation_Soutenance.pptx)) et déroulé de la vidéo ([docs/rapport/plan-video.md](docs/rapport/plan-video.md))
+- [x] Infrastructure as Code : Terraform (Keystone + conteneurs Swift) dans `infra/terraform/`, Heat dans `infra/heat/`
 - [x] Documentation technique (`docs/justification-cloud.md`)
 - [x] Guide d'utilisation / démo (`docs/guide-utilisation.md`)
 - [x] Manifests DevStack/Heat/K8s (`infra/`)

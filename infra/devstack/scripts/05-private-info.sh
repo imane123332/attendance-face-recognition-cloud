@@ -37,6 +37,9 @@ Généré le $(date '+%Y-%m-%d %H:%M')
 - ConfigMap : \`OS_AUTH_URL=$OS_AUTH_URL\`, \`OS_PROJECT_NAME=$PROJECT\`, \`STORAGE_BACKEND=swift\`
 - Secret : \`OS_USERNAME=$SVC_USER\`, \`OS_PASSWORD=<mot de passe ci-dessus>\`
 INFO
-cd "$REPO_ROOT" && git check-ignore -q deployment-info-private.md \
-  && log "Écrit : $OUT (ignoré par git ✔)" \
-  || die "$OUT n'est PAS ignoré par git : vérifier .gitignore avant tout commit"
+cd "$REPO_ROOT" || die "dépôt introuvable : $REPO_ROOT"
+if git check-ignore -q deployment-info-private.md; then
+  log "Écrit : $OUT (ignoré par git ✔)"
+else
+  die "$OUT n'est PAS ignoré par git : vérifier .gitignore avant tout commit"
+fi

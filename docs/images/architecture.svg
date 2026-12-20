@@ -1,0 +1,243 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1060" width="1600" height="1060" font-family="Arial, Helvetica, sans-serif">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#1f2d3d"/>
+    </marker>
+    <marker id="ag" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#7a8794"/>
+    </marker>
+    <style>
+      .t{font-size:15px;font-weight:bold;fill:#1f2d3d}
+      .s{font-size:12px;fill:#3d4b59}
+      .xs{font-size:11px;fill:#55616d}
+      .h{font-size:13px;font-weight:bold;letter-spacing:.5px}
+      .box{fill:#fff;stroke:#9aa7b4;stroke-width:1.2}
+      .svc{fill:#eef4ff;stroke:#3a6fd8;stroke-width:1.4}
+      .os{fill:#fff3e8;stroke:#e0782a;stroke-width:1.3}
+      .data{fill:#eaf7f1;stroke:#1d9a6c;stroke-width:1.4}
+      .kafka{fill:#f3eefc;stroke:#7a4fd0;stroke-width:1.4}
+      .obs{fill:#fdf6e3;stroke:#c99a06;stroke-width:1.2}
+      .ext{fill:#f4f5f7;stroke:#7a8794;stroke-width:1.2;stroke-dasharray:5 3}
+      .flow{stroke:#1f2d3d;stroke-width:2;fill:none;marker-end:url(#a)}
+      .aux{stroke:#7a8794;stroke-width:1.4;fill:none;stroke-dasharray:6 4;marker-end:url(#ag)}
+      .n{fill:#e0302a}
+      .nt{font-size:12px;font-weight:bold;fill:#fff;text-anchor:middle}
+    </style>
+  </defs>
+
+  <rect width="1600" height="1060" fill="#fbfcfd"/>
+  <text x="800" y="34" text-anchor="middle" font-size="22" font-weight="bold" fill="#1f2d3d">Gestion d'absence par reconnaissance faciale - architecture cloud sur OpenStack DevStack</text>
+  <text x="800" y="56" text-anchor="middle" class="s">Flux métier numéroté 1 → 8 : photo → Swift → Kafka → reconnaissance → Kafka → PostgreSQL (P/A + liste officielle) → notification → export</text>
+
+  <!-- Acteurs -->
+  <rect x="20" y="360" width="180" height="92" rx="10" class="box"/>
+  <text x="110" y="388" text-anchor="middle" class="t">Enseignant</text>
+  <text x="110" y="408" text-anchor="middle" class="s">navigateur web</text>
+  <text x="110" y="426" text-anchor="middle" class="xs">photo du groupe,</text>
+  <text x="110" y="441" text-anchor="middle" class="xs">correction P/A, export CSV</text>
+
+  <rect x="20" y="520" width="180" height="80" rx="10" class="box"/>
+  <text x="110" y="548" text-anchor="middle" class="t">Administration</text>
+  <text x="110" y="568" text-anchor="middle" class="xs">liste officielle (CSV)</text>
+  <text x="110" y="584" text-anchor="middle" class="xs">étudiants, inscriptions</text>
+
+  <!-- DevStack -->
+  <rect x="230" y="72" width="1150" height="970" rx="14" fill="#fff9f3" stroke="#e0782a" stroke-width="2"/>
+  <text x="248" y="96" class="h" fill="#b85a14">OPENSTACK DEVSTACK (IaaS)</text>
+
+  <g>
+    <rect x="250" y="108" width="170" height="54" rx="8" class="os"/>
+    <text x="335" y="130" text-anchor="middle" class="t">Keystone</text>
+    <text x="335" y="148" text-anchor="middle" class="xs">IAM, projet attendance, rôles</text>
+    <rect x="432" y="108" width="150" height="54" rx="8" class="os"/>
+    <text x="507" y="130" text-anchor="middle" class="t">Nova</text>
+    <text x="507" y="148" text-anchor="middle" class="xs">4 VM (3 k3s + BD)</text>
+    <rect x="594" y="108" width="150" height="54" rx="8" class="os"/>
+    <text x="669" y="130" text-anchor="middle" class="t">Neutron</text>
+    <text x="669" y="148" text-anchor="middle" class="xs">réseau privé, SG, FIP</text>
+    <rect x="756" y="108" width="150" height="54" rx="8" class="os"/>
+    <text x="831" y="130" text-anchor="middle" class="t">Glance</text>
+    <text x="831" y="148" text-anchor="middle" class="xs">image Ubuntu 22.04</text>
+    <rect x="918" y="108" width="162" height="54" rx="8" class="os"/>
+    <text x="999" y="130" text-anchor="middle" class="t">Heat</text>
+    <text x="999" y="148" text-anchor="middle" class="xs">stack VM + réseau + k3s</text>
+  </g>
+
+  <!-- Cluster k3s -->
+  <rect x="250" y="178" width="830" height="850" rx="12" fill="#f7f9fc" stroke="#3a6fd8" stroke-width="1.6" stroke-dasharray="8 4"/>
+  <text x="266" y="200" class="h" fill="#2a58b8">CLUSTER KUBERNETES k3s (CaaS) - namespace attendance</text>
+
+  <rect x="270" y="212" width="790" height="34" rx="6" fill="#dfe9fb" stroke="#3a6fd8"/>
+  <text x="665" y="234" text-anchor="middle" class="t">Ingress : /  →  frontend   ·   /api/auth, /api/students, /api/attendance  →  microservices</text>
+
+  <!-- microservices row -->
+  <rect x="270" y="270" width="120" height="78" rx="8" class="svc"/>
+  <text x="330" y="296" text-anchor="middle" class="t">frontend</text>
+  <text x="330" y="314" text-anchor="middle" class="xs">nginx, interface</text>
+  <text x="330" y="330" text-anchor="middle" class="xs">web (SaaS)</text>
+
+  <rect x="405" y="270" width="140" height="78" rx="8" class="svc"/>
+  <text x="475" y="296" text-anchor="middle" class="t">auth-service</text>
+  <text x="475" y="314" text-anchor="middle" class="xs">JWT, Keystone → rôles</text>
+  <text x="475" y="330" text-anchor="middle" class="xs">anti force brute</text>
+
+  <rect x="560" y="270" width="150" height="78" rx="8" class="svc"/>
+  <text x="635" y="296" text-anchor="middle" class="t">student-service</text>
+  <text x="635" y="314" text-anchor="middle" class="xs">étudiants, références,</text>
+  <text x="635" y="330" text-anchor="middle" class="xs">liste officielle, RGPD</text>
+
+  <rect x="725" y="270" width="130" height="78" rx="8" class="svc"/>
+  <text x="790" y="296" text-anchor="middle" class="t">notification</text>
+  <text x="790" y="314" text-anchor="middle" class="xs">e-mail / webhook</text>
+  <text x="790" y="330" text-anchor="middle" class="xs">à l'enseignant</text>
+
+  <rect x="870" y="270" width="190" height="78" rx="8" class="svc"/>
+  <text x="965" y="296" text-anchor="middle" class="t">attendance-service</text>
+  <text x="965" y="314" text-anchor="middle" class="xs">séances, calcul P/A (vs liste</text>
+  <text x="965" y="330" text-anchor="middle" class="xs">officielle), correction, export</text>
+
+  <!-- Kafka -->
+  <rect x="270" y="420" width="330" height="132" rx="10" class="kafka"/>
+  <text x="435" y="444" text-anchor="middle" class="t">Kafka (messagerie événementielle)</text>
+  <text x="290" y="470" class="s">• attendance.photo.uploaded</text>
+  <text x="290" y="492" class="s">• attendance.face.recognized</text>
+  <text x="290" y="514" class="s">• attendance.sheet.generated</text>
+  <text x="290" y="538" class="xs">absorbe les pics, découple les services</text>
+
+  <!-- Face service with HPA -->
+  <rect x="772" y="436" width="266" height="116" rx="10" fill="#eef4ff" stroke="#3a6fd8" stroke-width="1"/>
+  <rect x="766" y="430" width="266" height="116" rx="10" fill="#eef4ff" stroke="#3a6fd8" stroke-width="1"/>
+  <rect x="760" y="424" width="266" height="116" rx="10" class="svc"/>
+  <text x="893" y="448" text-anchor="middle" class="t">face-recognition-service</text>
+  <text x="893" y="468" text-anchor="middle" class="s">HPA : 2 → 10 pods (CPU / mémoire)</text>
+  <text x="893" y="488" text-anchor="middle" class="xs">modèles Hugging Face (OpenCV) :</text>
+  <text x="893" y="504" text-anchor="middle" class="xs">YuNet (détection) + SFace (128 d)</text>
+  <text x="893" y="522" text-anchor="middle" class="xs">matching cosinus avec les références</text>
+
+  <!-- PostgreSQL -->
+  <rect x="270" y="620" width="790" height="96" rx="10" class="data"/>
+  <text x="665" y="646" text-anchor="middle" class="t">PostgreSQL (données structurées, PVC)</text>
+  <text x="665" y="668" text-anchor="middle" class="s">students · modules · enrollments · reference_photos (clé Swift + vecteur) · official_lists</text>
+  <text x="665" y="688" text-anchor="middle" class="s">attendance_sessions · photo_objects (clé Swift) · attendance_records (P/A, AUTO/MANUAL) · audit_logs</text>
+  <text x="665" y="706" text-anchor="middle" class="xs">aucune image en base : seulement des métadonnées et des références vers les objets Swift</text>
+
+  <!-- Observability -->
+  <rect x="270" y="752" width="790" height="256" rx="10" fill="#fffdf6" stroke="#c99a06" stroke-width="1.4"/>
+  <text x="286" y="776" class="h" fill="#9a7400">OBSERVABILITÉ - namespace monitoring</text>
+  <rect x="290" y="792" width="230" height="84" rx="8" class="obs"/>
+  <text x="405" y="816" text-anchor="middle" class="t">Prometheus</text>
+  <text x="405" y="836" text-anchor="middle" class="xs">/metrics des 5 services</text>
+  <text x="405" y="852" text-anchor="middle" class="xs">HTTP + métriques métier</text>
+  <rect x="540" y="792" width="230" height="84" rx="8" class="obs"/>
+  <text x="655" y="816" text-anchor="middle" class="t">Loki + Grafana Alloy</text>
+  <text x="655" y="836" text-anchor="middle" class="xs">logs JSON centralisés</text>
+  <text x="655" y="852" text-anchor="middle" class="xs">session_id, trace_id</text>
+  <rect x="790" y="792" width="250" height="84" rx="8" class="obs"/>
+  <text x="915" y="816" text-anchor="middle" class="t">Jaeger (OpenTelemetry)</text>
+  <text x="915" y="836" text-anchor="middle" class="xs">traces distribuées,</text>
+  <text x="915" y="852" text-anchor="middle" class="xs">contexte propagé dans Kafka</text>
+  <rect x="290" y="896" width="360" height="92" rx="8" class="obs"/>
+  <text x="470" y="920" text-anchor="middle" class="t">Alertmanager</text>
+  <text x="470" y="940" text-anchor="middle" class="xs">service arrêté, erreurs 5xx, modèle non chargé,</text>
+  <text x="470" y="956" text-anchor="middle" class="xs">erreurs Kafka, séance en échec, lenteur → e-mail</text>
+  <rect x="670" y="896" width="370" height="92" rx="8" class="obs"/>
+  <text x="855" y="920" text-anchor="middle" class="t">Grafana</text>
+  <text x="855" y="940" text-anchor="middle" class="xs">tableau de bord : séances, P/A, durée photo → P/A,</text>
+  <text x="855" y="956" text-anchor="middle" class="xs">état des services, Kafka, logs par séance</text>
+
+  <!-- Swift -->
+  <rect x="1100" y="178" width="260" height="440" rx="12" class="data"/>
+  <text x="1230" y="204" text-anchor="middle" class="t">Swift (stockage objet)</text>
+  <text x="1230" y="222" text-anchor="middle" class="xs">créé par Terraform</text>
+  <rect x="1118" y="240" width="224" height="96" rx="8" class="box"/>
+  <text x="1230" y="262" text-anchor="middle" class="t">attendance-photos</text>
+  <text x="1230" y="282" text-anchor="middle" class="xs">photos de groupe</text>
+  <text x="1230" y="300" text-anchor="middle" class="xs">rétention 90 j</text>
+  <text x="1230" y="318" text-anchor="middle" class="xs">(X-Delete-After par objet)</text>
+  <rect x="1118" y="350" width="224" height="96" rx="8" class="box"/>
+  <text x="1230" y="372" text-anchor="middle" class="t">student-references</text>
+  <text x="1230" y="392" text-anchor="middle" class="xs">photos de référence</text>
+  <text x="1230" y="410" text-anchor="middle" class="xs">rétention 365 j, versioning</text>
+  <text x="1230" y="428" text-anchor="middle" class="xs">(données biométriques)</text>
+  <text x="1118" y="476" class="s">• ACL : compte de service seul</text>
+  <text x="1118" y="496" class="s">  (pas de lecture publique)</text>
+  <text x="1118" y="518" class="s">• chiffrement au repos</text>
+  <text x="1118" y="538" class="s">  (keymaster + encryption)</text>
+  <text x="1118" y="560" class="s">• purge applicative + RGPD</text>
+  <text x="1118" y="580" class="s">  (effacement, consentement)</text>
+
+  <!-- Externes -->
+  <text x="1490" y="96" text-anchor="middle" class="h" fill="#55616d">HORS DEVSTACK</text>
+  <rect x="1400" y="112" width="180" height="96" rx="10" class="ext"/>
+  <text x="1490" y="138" text-anchor="middle" class="t">Terraform (IaC)</text>
+  <text x="1490" y="158" text-anchor="middle" class="xs">projet, utilisateur et</text>
+  <text x="1490" y="174" text-anchor="middle" class="xs">rôles Keystone, conteneurs</text>
+  <text x="1490" y="190" text-anchor="middle" class="xs">Swift (ACL, rétention)</text>
+
+  <rect x="1400" y="250" width="180" height="96" rx="10" class="ext"/>
+  <text x="1490" y="276" text-anchor="middle" class="t">Hugging Face</text>
+  <text x="1490" y="296" text-anchor="middle" class="xs">opencv/face_detection_yunet</text>
+  <text x="1490" y="312" text-anchor="middle" class="xs">opencv/face_recognition_sface</text>
+  <text x="1490" y="330" text-anchor="middle" class="xs">téléchargés au build</text>
+
+  <rect x="1400" y="390" width="180" height="132" rx="10" class="ext"/>
+  <text x="1490" y="416" text-anchor="middle" class="t">GitHub Actions</text>
+  <text x="1490" y="436" text-anchor="middle" class="xs">lint → tests (PostgreSQL)</text>
+  <text x="1490" y="452" text-anchor="middle" class="xs">→ e2e → images + Trivy</text>
+  <text x="1490" y="468" text-anchor="middle" class="xs">→ ghcr.io → deploy</text>
+  <text x="1490" y="490" text-anchor="middle" class="xs">(runner auto-hébergé</text>
+  <text x="1490" y="506" text-anchor="middle" class="xs">sur DevStack)</text>
+
+  <!-- liens auxiliaires -->
+  <path class="aux" d="M1400,130 L1388,130 L1388,80 L335,80 L335,106"/>
+  <path class="aux" d="M1450,208 L1450,230 L1362,230"/>
+  <path class="aux" d="M1400,500 L1390,500 L1390,736 L1082,736"/>
+  <text x="1384" y="728" class="xs" text-anchor="end">kubectl apply -k (images du commit testé)</text>
+  <path class="aux" d="M999,162 L999,176"/>
+  <path class="aux" d="M450,270 L362,164"/>
+
+  <!-- flux métier -->
+  <!-- 1 / 8 : enseignant <-> attendance via l'ingress -->
+  <path class="flow" style="marker-start:url(#a)" d="M202,400 L240,400 L240,258 L965,258 L965,268"/>
+  <circle cx="240" cy="350" r="11" class="n"/><text x="240" y="354" class="nt">1</text>
+  <circle cx="240" cy="300" r="11" class="n"/><text x="240" y="304" class="nt">8</text>
+  <!-- administration -> student (liste officielle) -->
+  <path class="flow" d="M200,560 L222,560 L222,252 L635,252 L635,268"/>
+  <!-- 2 : photo -> Swift -->
+  <path class="flow" d="M1060,300 L1088,300 L1088,288 L1116,288"/>
+  <circle cx="1088" cy="272" r="11" class="n"/><text x="1088" y="276" class="nt">2</text>
+  <!-- références -> Swift -->
+  <path class="flow" d="M650,348 L650,366 L1094,366 L1094,392 L1116,392"/>
+  <!-- 3 : photo.uploaded -->
+  <path class="flow" d="M920,348 L920,384 L500,384 L500,418"/>
+  <circle cx="600" cy="384" r="11" class="n"/><text x="600" y="388" class="nt">3</text>
+  <!-- 4 : consommation par face -->
+  <path class="flow" d="M600,456 L758,456"/>
+  <circle cx="650" cy="456" r="11" class="n"/><text x="650" y="460" class="nt">4</text>
+  <!-- face lit les photos dans Swift et les références dans PostgreSQL -->
+  <path class="flow" d="M1026,440 L1070,440 L1070,322 L1116,322"/>
+  <path class="flow" d="M900,546 L900,618"/>
+  <!-- 5 : face.recognized -->
+  <path class="flow" d="M758,516 L602,516"/>
+  <circle cx="650" cy="516" r="11" class="n"/><text x="650" y="520" class="nt">5</text>
+  <!-- 6 : attendance consomme, compare a la liste officielle, ecrit P/A -->
+  <path class="flow" d="M560,418 L560,400 L1000,400 L1000,350"/>
+  <circle cx="860" cy="400" r="11" class="n"/><text x="860" y="404" class="nt">6</text>
+  <path class="flow" d="M1045,350 L1045,618"/>
+  <!-- 7 : sheet.generated -> notification -->
+  <path class="flow" d="M600,540 L700,540 L700,360 L780,360 L780,350"/>
+  <circle cx="700" cy="440" r="11" class="n"/><text x="700" y="444" class="nt">7</text>
+
+  <!-- légende -->
+  <rect x="20" y="660" width="196" height="250" rx="10" class="box"/>
+  <text x="34" y="684" class="t">Légende</text>
+  <line x1="34" y1="704" x2="74" y2="704" class="flow"/><text x="82" y="708" class="xs">flux métier</text>
+  <line x1="34" y1="728" x2="74" y2="728" class="aux"/><text x="82" y="732" class="xs">provisioning / CI</text>
+  <circle cx="44" cy="752" r="9" class="n"/><text x="44" y="756" class="nt">1</text><text x="60" y="756" class="xs">étape du flux</text>
+  <rect x="34" y="770" width="26" height="16" class="os"/><text x="68" y="783" class="xs">service OpenStack</text>
+  <rect x="34" y="794" width="26" height="16" class="svc"/><text x="68" y="807" class="xs">microservice (pod)</text>
+  <rect x="34" y="818" width="26" height="16" class="data"/><text x="68" y="831" class="xs">stockage de données</text>
+  <rect x="34" y="842" width="26" height="16" class="kafka"/><text x="68" y="855" class="xs">messagerie Kafka</text>
+  <rect x="34" y="866" width="26" height="16" class="obs"/><text x="68" y="879" class="xs">observabilité</text>
+  <rect x="34" y="888" width="26" height="14" class="ext"/><text x="68" y="900" class="xs">externe</text>
+</svg>

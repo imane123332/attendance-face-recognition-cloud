@@ -7,7 +7,7 @@ require_admin_openrc
 load_secrets
 command -v terraform >/dev/null || die "terraform introuvable (voir docs/deploiement-devstack.md, section Terraform)"
 
-cd "$REPO_ROOT/infra/terraform"
+cd "$REPO_ROOT/infra/terraform" || die "dossier infra/terraform introuvable"
 export TF_VAR_auth_url="$OS_AUTH_URL"
 export TF_VAR_region="${OS_REGION_NAME:-RegionOne}"
 export TF_VAR_service_user_password="$ATTENDANCE_SVC_PASSWORD"
