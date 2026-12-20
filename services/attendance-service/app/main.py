@@ -8,7 +8,7 @@ from .config import settings
 from .db import get_db
 from .security import get_current_user, require_role
 from .storage import storage
-from .kafka_utils import publish_event, make_consumer
+from .kafka_utils import publish_event, make_consumer, consume_forever
 import threading, json
 
 logging.basicConfig(level=settings.log_level)
@@ -48,7 +48,7 @@ async def create_session(
         VALUES (:id,:sid,:c,:k,:ct,:ch,:sz,:u)
     """), {"id":photo_id,"sid":session_id,"c":meta["container"],"k":meta["key"],"ct":photo.content_type or "image/jpeg","ch":meta["checksum"],"sz":meta["size"],"u":user.get("sub")})
     db.execute(text("UPDATE attendance_sessions SET status='PROCESSING' WHERE id=:id"), {"id":session_id})
-    db.execute(text("INSERT INTO audit_logs (actor_user_id, action, entity_type, entity_id, details) VALUES (:a,'CREATE_ATTENDANCE_SESSION','attendance_session',:eid,:d::jsonb)"),
+    db.execute(text("INSERT INTO audit_logs (actor_user_id, action, entity_type, entity_id, details) VALUES (:a,'CREATE_ATTENDANCE_SESSION','attendance_session',:eid,CAST(:d AS jsonb))"),
                {"a": user.get("sub"), "eid": session_id, "d": json.dumps({"module_id": module_id, "photo_object_key": key})})
     db.commit()
 
@@ -169,7 +169,7 @@ def _handle_face_recognized(payload: dict):
         for rec in payload.get("matches", []):
             db.execute(text("""
                 INSERT INTO recognition_results (session_id, photo_object_id, student_id, confidence, face_index, matched, raw_payload)
-                VALUES (:sess,:pid,:stu,:c,:fi,:m,:raw::jsonb)
+                VALUES (:sess,:pid,:stu,:c,:fi,:m,CAST(:raw AS jsonb))
             """), {"sess":session_id,"pid":payload.get("photo_object_id"),"stu":rec.get("student_id"),"c":rec.get("confidence"),"fi":rec.get("face_index"),"m":rec.get("matched", False),"raw":json.dumps(rec)})
 
         db.execute(text("UPDATE attendance_sessions SET status='COMPLETED', completed_at=NOW() WHERE id=:id"), {"id":session_id})
@@ -189,13 +189,7 @@ def _handle_face_recognized(payload: dict):
         db.close()
 
 def _consumer_loop():
-    try:
-        consumer = make_consumer(settings.kafka_topic_face_recognized, "attendance-service")
-        logger.info("Attendance consumer listening on %s", settings.kafka_topic_face_recognized)
-        for msg in consumer:
-            _handle_face_recognized(msg.value)
-    except Exception:
-        logger.exception("Kafka consumer stopped")
+    consume_forever(settings.kafka_topic_face_recognized, "attendance-service", _handle_face_recognized)
 
 @app.on_event("startup")
 def start_consumer():

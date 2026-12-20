@@ -15,3 +15,25 @@ resources:
   - frontend.yaml
   - hpa.yaml
   - ingress.yaml
+
+# Remplacer "imane123332" par le propriétaire GitHub qui publie les images (le pipeline CI
+# pousse ghcr.io/<owner>/attendance-*). Pour un registre local DevStack : newName: <ip>:5000/attendance-auth
+images:
+  - name: ghcr.io/your-org/attendance-auth
+    newName: ghcr.io/imane123332/attendance-auth
+    newTag: latest
+  - name: ghcr.io/your-org/attendance-student
+    newName: ghcr.io/imane123332/attendance-student
+    newTag: latest
+  - name: ghcr.io/your-org/attendance-face
+    newName: ghcr.io/imane123332/attendance-face
+    newTag: latest
+  - name: ghcr.io/your-org/attendance-attendance
+    newName: ghcr.io/imane123332/attendance-attendance
+    newTag: latest
+  - name: ghcr.io/your-org/attendance-notification
+    newName: ghcr.io/imane123332/attendance-notification
+    newTag: latest
+  - name: ghcr.io/your-org/attendance-frontend
+    newName: ghcr.io/imane123332/attendance-frontend
+    newTag: latest

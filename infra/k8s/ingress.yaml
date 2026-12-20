@@ -1,10 +1,9 @@
+# Frontend (pas de réécriture)
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
-  name: attendance-ingress
+  name: attendance-frontend
   namespace: attendance
-  annotations:
-    nginx.ingress.kubernetes.io/proxy-body-size: "20m"
 spec:
   ingressClassName: nginx
   rules:
@@ -15,15 +14,33 @@ spec:
         pathType: Prefix
         backend:
           service: {name: frontend, port: {number: 80}}
-      - path: /api/auth
-        pathType: Prefix
+---
+# APIs : /api/<service>/xxx  ->  /xxx sur le service
+# ex. /api/auth/auth/login -> auth-service:/auth/login ; /api/attendance/sessions -> attendance-service:/sessions
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: attendance-api
+  namespace: attendance
+  annotations:
+    nginx.ingress.kubernetes.io/use-regex: "true"
+    nginx.ingress.kubernetes.io/rewrite-target: /$2
+    nginx.ingress.kubernetes.io/proxy-body-size: "20m"
+spec:
+  ingressClassName: nginx
+  rules:
+  - host: attendance.local
+    http:
+      paths:
+      - path: /api/auth(/|$)(.*)
+        pathType: ImplementationSpecific
         backend:
           service: {name: auth-service, port: {number: 8001}}
-      - path: /api/students
-        pathType: Prefix
+      - path: /api/students(/|$)(.*)
+        pathType: ImplementationSpecific
         backend:
           service: {name: student-service, port: {number: 8002}}
-      - path: /api/attendance
-        pathType: Prefix
+      - path: /api/attendance(/|$)(.*)
+        pathType: ImplementationSpecific
         backend:
           service: {name: attendance-service, port: {number: 8004}}

@@ -118,6 +118,7 @@
   </div>
 </div>
 
+<script src="config.js"></script>
 <script>
 const AUTH = (window.AUTH_API_URL || 'http://localhost:8001');
 const STUDENT = (window.STUDENT_API_URL || 'http://localhost:8002');
@@ -182,7 +183,16 @@ async function loadRecords(){
     html+='</table>'; recordsTable.innerHTML=html;
   }catch(e){ recordsTable.innerHTML=''; }
 }
-function exportCsv(){ window.open(ATT+`/sessions/${encodeURIComponent(resSession.value)}/export.csv`, '_blank'); }
+async function exportCsv(){
+  // fetch avec le token (window.open n'envoie pas l'en-tete Authorization -> 401)
+  const res=await fetch(ATT+`/sessions/${encodeURIComponent(resSession.value)}/export.csv`,{headers:authHeaders(false)});
+  if(!res.ok){ log('Export CSV impossible: HTTP '+res.status); return; }
+  const blob=await res.blob();
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(blob); a.download=`presence_${resSession.value}.csv`;
+  document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(a.href);
+  log('Export CSV telecharge.');
+}
 
 loadModules().catch(()=>{});
 </script>
