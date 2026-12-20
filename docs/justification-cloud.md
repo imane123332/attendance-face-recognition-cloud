@@ -143,3 +143,37 @@ Pipeline GitHub Actions (`.github/workflows/ci.yml`) :
 - **Kafka** : rétention des topics limitée.
 - **Images Docker** : bases slim, couches optimisées.
 - **DevStack/lab** : single-node possible; prod: dimensionner selon nombre d'étudiants/séances.
+
+## 14. Modèle de reconnaissance faciale (Hugging Face)
+
+L'énoncé demande un modèle de reconnaissance faciale extrait de huggingface.co. Le service
+`face-recognition-service` utilise deux modèles pré-entraînés publiés par OpenCV sur Hugging Face :
+
+| Étape | Modèle Hugging Face | Rôle | Licence |
+|---|---|---|---|
+| Détection | `opencv/face_detection_yunet` (`face_detection_yunet_2023mar.onnx`) | trouve chaque visage et 5 points du visage (yeux, nez, coins de la bouche) | MIT |
+| Reconnaissance | `opencv/face_recognition_sface` (`face_recognition_sface_2021dec.onnx`) | aligne le visage (112×112) et calcule un vecteur de 128 dimensions | Apache-2.0 |
+
+**Fonctionnement** : chaque visage de la photo de groupe est comparé aux vecteurs des photos
+de référence des étudiants inscrits, par distance cosinus. En dessous du seuil (0,637,
+valeur de référence d'OpenCV pour SFace), l'étudiant est reconnu présent.
+
+**Mesures sur les images de test de la bibliothèque DeepFace** :
+
+| Comparaison | Distance cosinus |
+|---|---|
+| même personne (2 paires) | 0,24 – 0,30 |
+| personnes différentes (3 paires) | 0,76 – 0,97 |
+
+**Justification du choix** :
+- **Coût / ressources** : ONNX exécuté par OpenCV, sur CPU, sans TensorFlow ni GPU. L'image
+  Docker fait environ 0,7 Go, contre plus de 2 Go avec TensorFlow, ce qui accélère le scaling
+  horizontal (HPA) : un nouveau pod démarre plus vite.
+- **Cloud / hors ligne** : les modèles sont téléchargés depuis Hugging Face au build de l'image
+  (`python -m app.face_engine`). Les VM DevStack n'ont donc pas besoin d'accéder à Internet.
+- **Traçabilité** : le dépôt, le fichier et la révision du modèle sont configurables
+  (`HF_REVISION` peut fixer un commit précis). Chaque vecteur de référence est stocké en
+  PostgreSQL avec l'identifiant du modèle qui l'a calculé : si le modèle change, les vecteurs
+  sont recalculés au lieu d'être comparés par erreur.
+- **RGPD** : seuls les vecteurs (pas les images) sont en base ; les photos restent dans Swift.
+- **Réversibilité** : l'ancien moteur DeepFace/Facenet reste disponible (`FACE_ENGINE=deepface`).

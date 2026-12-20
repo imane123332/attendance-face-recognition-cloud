@@ -30,9 +30,21 @@ class Settings(BaseSettings):
     face_service_url: str = "http://face-recognition-service:8003"
     attendance_service_url: str = "http://attendance-service:8004"
 
+    # Face recognition engine: "huggingface" (default, models from huggingface.co) | "deepface" (legacy)
+    face_engine: str = "huggingface"
+    hf_detector_repo: str = "opencv/face_detection_yunet"
+    hf_detector_file: str = "face_detection_yunet_2023mar.onnx"
+    hf_recognizer_repo: str = "opencv/face_recognition_sface"
+    hf_recognizer_file: str = "face_recognition_sface_2021dec.onnx"
+    hf_revision: str = "main"          # pin a commit sha for reproducible builds
+    hf_cache_dir: str = "/models/hf"
+    face_detection_score: float = 0.6  # min detector confidence (YuNet default 0.9 misses faces in group photos)
+    face_max_side: int = 1920          # downscale bigger photos for detection
+    # Max cosine distance to accept a match. Empty = engine default (huggingface 0.637, deepface 0.4)
+    face_distance_threshold: float | None = None
+    # legacy deepface engine
     face_model_name: str = "Facenet"
     face_detector_backend: str = "opencv"
-    face_distance_threshold: float = 0.4
 
     smtp_host: str = "mailhog"
     smtp_port: int = 1025
