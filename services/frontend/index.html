@@ -3,198 +3,1119 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Gestion d'absence - Reconnaissance faciale</title>
+  <meta name="description" content="Plateforme de gestion des présences par reconnaissance faciale — démonstration cloud." />
+  <title>AttendanceFlow — Gestion des présences par reconnaissance faciale</title>
   <style>
-    body { font-family: Arial, sans-serif; margin: 0; background:#f6f7fb; color:#222; }
-    header { background:#1f4b99; color:#fff; padding:16px 24px; }
-    header h1 { margin:0; font-size:20px; }
-    .container { max-width: 1100px; margin: 24px auto; padding: 0 16px; }
-    .grid { display:grid; grid-template-columns: repeat(auto-fit,minmax(320px,1fr)); gap:16px; }
-    .card { background:#fff; border-radius:8px; padding:16px; box-shadow:0 1px 4px rgba(0,0,0,.08); }
-    h2 { margin-top:0; font-size:16px; color:#1f4b99; }
-    label { display:block; margin:8px 0 4px; font-size:13px; }
-    input, select, button { width:100%; padding:8px; box-sizing:border-box; margin-bottom:8px; }
-    button { background:#1f4b99; color:#fff; border:none; border-radius:4px; cursor:pointer; }
-    button:hover { background:#173a75; }
-    pre { background:#f0f2f6; padding:10px; border-radius:4px; overflow:auto; font-size:12px; max-height:260px; }
-    .row { display:flex; gap:8px; } .row > * { flex:1; }
-    .small { font-size:12px; color:#666; }
-    table { width:100%; border-collapse: collapse; font-size:13px; }
-    th, td { border-bottom:1px solid #eee; padding:6px; text-align:left; }
-    .P { color: #0a7a2f; font-weight: bold; } .A { color: #c0392b; font-weight: bold; }
-    nav { margin-top:8px; } nav a { color:#d7e6ff; margin-right:12px; font-size:13px; }
+    :root {
+      --navy: #0d243c;
+      --navy-2: #163a5f;
+      --blue: #2563eb;
+      --blue-dark: #1d4ed8;
+      --teal: #0d9488;
+      --green: #15803d;
+      --red: #be123c;
+      --amber: #b45309;
+      --bg: #f4f7fb;
+      --card: #ffffff;
+      --text: #16233a;
+      --muted: #6b7a90;
+      --border: #e3e9f2;
+      --shadow: 0 8px 26px rgba(16, 42, 74, .07);
+      --radius: 14px;
+    }
+
+    * { box-sizing: border-box; }
+    html, body { height: 100%; }
+    body {
+      margin: 0;
+      font-family: "Segoe UI", Inter, Roboto, -apple-system, BlinkMacSystemFont, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      font-size: 14px;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+    button, input, select { font: inherit; }
+    button { cursor: pointer; }
+    h1, h2, h3 { margin: 0; line-height: 1.25; }
+    code { font-family: Consolas, "Courier New", monospace; font-size: 12px; }
+    .muted { color: var(--muted); }
+    .small { font-size: 12px; color: var(--muted); }
+
+    /* ---------- Layout ---------- */
+    .app { display: flex; min-height: 100vh; }
+
+    .sidebar {
+      width: 250px;
+      flex: 0 0 250px;
+      background: linear-gradient(175deg, var(--navy) 0%, var(--navy-2) 100%);
+      color: #dce8f7;
+      display: flex;
+      flex-direction: column;
+      padding: 24px 16px 18px;
+      position: sticky;
+      top: 0;
+      height: 100vh;
+    }
+    .brand { display: flex; align-items: center; gap: 12px; padding: 0 8px 22px; }
+    .brand-mark {
+      width: 42px; height: 42px; border-radius: 12px; flex: 0 0 42px;
+      background: linear-gradient(135deg, #38bdf8, #2563eb);
+      display: grid; place-items: center; color: #fff; font-weight: 800; font-size: 15px;
+      box-shadow: 0 6px 16px rgba(37, 99, 235, .45);
+    }
+    .brand strong { display: block; color: #fff; font-size: 16px; letter-spacing: .2px; }
+    .brand span { display: block; font-size: 11px; color: #9db6d4; }
+    .nav-label { font-size: 10px; letter-spacing: 1.4px; text-transform: uppercase; color: #7f9cbc; padding: 0 12px 8px; font-weight: 700; }
+    .nav { display: flex; flex-direction: column; gap: 4px; }
+    .nav-item {
+      border: 0; background: transparent; color: #c9d9ec; text-align: left;
+      display: flex; align-items: center; gap: 12px; padding: 11px 12px;
+      border-radius: 10px; font-weight: 600; font-size: 13px; transition: .18s;
+    }
+    .nav-item svg { width: 18px; height: 18px; flex: 0 0 18px; opacity: .85; }
+    .nav-item:hover { background: rgba(255,255,255,.07); color: #fff; }
+    .nav-item.active { background: rgba(56, 189, 248, .16); color: #fff; box-shadow: inset 3px 0 0 #38bdf8; }
+    .nav-item .step {
+      margin-left: auto; font-size: 10px; background: rgba(255,255,255,.12);
+      border-radius: 20px; padding: 2px 7px; font-weight: 700;
+    }
+    .sidebar-foot { margin-top: auto; padding: 14px 12px 0; border-top: 1px solid rgba(255,255,255,.1); }
+    .sidebar-foot .tech { font-size: 11px; color: #8ea9c8; line-height: 1.8; }
+    .sidebar-foot .status-dot { display: inline-block; width: 7px; height: 7px; background: #34d399; border-radius: 50%; margin-right: 7px; }
+
+    .main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+    .topbar {
+      background: #fff; border-bottom: 1px solid var(--border);
+      padding: 16px 30px; display: flex; align-items: center; justify-content: space-between; gap: 18px;
+    }
+    .crumb { font-size: 11px; color: var(--muted); margin-bottom: 3px; }
+    .topbar h1 { font-size: 21px; font-weight: 700; }
+    .top-actions { display: flex; align-items: center; gap: 14px; }
+    .env-badge {
+      background: #eef6ff; color: var(--blue-dark); border: 1px solid #d5e5ff;
+      border-radius: 30px; padding: 6px 12px; font-size: 11px; font-weight: 700; white-space: nowrap;
+    }
+    .env-badge i { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #22c55e; margin-right: 6px; }
+    .user { display: flex; align-items: center; gap: 9px; }
+    .avatar {
+      width: 36px; height: 36px; border-radius: 50%; background: #e0edff; color: var(--blue-dark);
+      display: grid; place-items: center; font-weight: 800; font-size: 12px;
+    }
+    .user strong { display: block; font-size: 12px; }
+    .user small { display: block; font-size: 11px; color: var(--muted); text-transform: capitalize; }
+
+    .content { padding: 26px 30px 40px; max-width: 1400px; width: 100%; margin: 0 auto; }
+    .view { display: none; }
+    .view.active { display: block; animation: fade .25s ease; }
+    @keyframes fade { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+
+    /* ---------- Components ---------- */
+    .card {
+      background: var(--card); border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 20px; box-shadow: var(--shadow); margin-bottom: 18px;
+    }
+    .card-head { display: flex; align-items: flex-start; gap: 12px; margin-bottom: 16px; }
+    .icon-bubble {
+      width: 36px; height: 36px; flex: 0 0 36px; border-radius: 10px;
+      background: #eaf2ff; color: var(--blue); display: grid; place-items: center;
+    }
+    .icon-bubble.teal { background: #e6f7f4; color: var(--teal); }
+    .icon-bubble.amber { background: #fff5e6; color: var(--amber); }
+    .icon-bubble svg { width: 18px; height: 18px; }
+    .card-head h2 { font-size: 15px; font-weight: 700; }
+    .card-head p { margin: 2px 0 0; font-size: 12px; color: var(--muted); }
+    .card-head .spacer { margin-left: auto; }
+
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 18px; }
+    .grid > .card { margin-bottom: 0; }
+    .form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 14px; }
+    .field { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+    .field.full { grid-column: 1 / -1; }
+    label { font-size: 12px; font-weight: 600; color: #40536d; }
+    input[type="text"], input[type="email"], input[type="password"], input[type="date"], select {
+      width: 100%; padding: 9px 11px; border: 1px solid var(--border); border-radius: 9px;
+      background: #fbfcfe; color: var(--text); outline: none; transition: .15s;
+    }
+    input:focus, select:focus { border-color: #93b8ff; box-shadow: 0 0 0 3px rgba(37,99,235,.1); background: #fff; }
+    input[type="file"] {
+      width: 100%; padding: 9px; border: 1px dashed #b9c9de; border-radius: 9px;
+      background: #fbfcfe; font-size: 12px; color: var(--muted);
+    }
+    .check { display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 600; color: #40536d; }
+    .check input { width: 16px; height: 16px; accent-color: var(--blue); }
+
+    .btn {
+      border: 0; border-radius: 9px; padding: 10px 15px; font-weight: 700; font-size: 12px;
+      display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+      background: var(--blue); color: #fff; transition: .15s; white-space: nowrap;
+    }
+    .btn:hover { background: var(--blue-dark); transform: translateY(-1px); }
+    .btn svg { width: 15px; height: 15px; }
+    .btn.secondary { background: #eef2f8; color: #334961; }
+    .btn.secondary:hover { background: #e2e9f3; }
+    .btn.success { background: var(--green); }
+    .btn.success:hover { background: #166534; }
+    .btn.ghost { background: transparent; color: #52657f; border: 1px solid var(--border); }
+    .btn.ghost:hover { background: #f4f7fb; }
+    .btn:disabled { opacity: .55; cursor: not-allowed; transform: none; }
+    .actions { display: flex; flex-wrap: wrap; gap: 9px; align-items: center; margin-top: 14px; }
+
+    .hero {
+      background: linear-gradient(120deg, #12375e 0%, #1d5fa8 65%, #2563eb 100%);
+      color: #fff; border-radius: 18px; padding: 24px 26px; margin-bottom: 18px;
+      position: relative; overflow: hidden; box-shadow: 0 12px 30px rgba(29, 95, 168, .2);
+    }
+    .hero:after {
+      content: ""; position: absolute; right: -60px; top: -90px; width: 260px; height: 260px;
+      border-radius: 50%; background: rgba(255,255,255,.06);
+    }
+    .hero .eyebrow { font-size: 11px; letter-spacing: 1.3px; text-transform: uppercase; color: #a9d3ff; font-weight: 700; }
+    .hero h2 { font-size: 22px; margin: 6px 0 6px; }
+    .hero p { margin: 0; color: #d7e8ff; font-size: 13px; max-width: 700px; }
+    .hero .pill { display: inline-block; background: rgba(255,255,255,.14); border: 1px solid rgba(255,255,255,.2); border-radius: 30px; padding: 5px 11px; font-size: 11px; margin-top: 14px; }
+
+    .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(185px, 1fr)); gap: 14px; margin-bottom: 18px; }
+    .stat {
+      background: #fff; border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 16px 18px; box-shadow: var(--shadow); display: flex; align-items: center; gap: 14px;
+    }
+    .stat .ico { width: 42px; height: 42px; border-radius: 11px; display: grid; place-items: center; background: #eaf2ff; color: var(--blue); }
+    .stat .ico.green { background: #e8f7ee; color: var(--green); }
+    .stat .ico.teal { background: #e6f7f4; color: var(--teal); }
+    .stat .ico.amber { background: #fff5e6; color: var(--amber); }
+    .stat strong { font-size: 22px; display: block; line-height: 1.1; }
+    .stat span { font-size: 11px; color: var(--muted); }
+
+    .pipeline { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
+    .pipe-step {
+      background: #f5f9ff; border: 1px solid #dbe9fb; border-radius: 10px;
+      padding: 9px 12px; font-size: 11px; font-weight: 700; color: #2b5b96;
+    }
+    .pipe-arrow { color: #9fb4cd; font-weight: 800; }
+
+    .quick { display: flex; flex-direction: column; gap: 10px; }
+    .quick button {
+      border: 1px solid var(--border); background: #fff; border-radius: 11px; padding: 12px 14px;
+      display: flex; align-items: center; gap: 12px; text-align: left; transition: .15s; width: 100%;
+    }
+    .quick button:hover { border-color: #a9c8ff; background: #f8fbff; }
+    .quick .num {
+      width: 26px; height: 26px; border-radius: 8px; background: #eaf2ff; color: var(--blue);
+      display: grid; place-items: center; font-weight: 800; font-size: 11px; flex: 0 0 26px;
+    }
+    .quick strong { display: block; font-size: 12px; }
+    .quick small { display: block; color: var(--muted); font-size: 11px; }
+
+    .table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 11px; }
+    table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    th {
+      background: #f7f9fd; text-align: left; padding: 10px 12px; color: #5b6d85;
+      font-size: 10px; text-transform: uppercase; letter-spacing: .6px; font-weight: 800;
+      border-bottom: 1px solid var(--border); white-space: nowrap;
+    }
+    td { padding: 10px 12px; border-bottom: 1px solid #eef2f7; vertical-align: middle; }
+    tbody tr:last-child td { border-bottom: 0; }
+    tbody tr:hover { background: #fafcff; }
+    td code { background: #f1f5fa; padding: 2px 6px; border-radius: 5px; color: #4a5f7b; }
+    .empty { padding: 22px; text-align: center; color: var(--muted); font-size: 12px; }
+
+    .pill-status {
+      display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px;
+      border-radius: 20px; font-size: 10px; font-weight: 800; letter-spacing: .3px;
+    }
+    .pill-status.P { background: #e7f7ed; color: var(--green); }
+    .pill-status.A { background: #ffedf1; color: var(--red); }
+    .pill-status.COMPLETED { background: #e7f7ed; color: var(--green); }
+    .pill-status.PROCESSING { background: #fff4e2; color: var(--amber); }
+    .pill-status.PENDING { background: #eef2f7; color: #64748b; }
+    .pill-status.FAILED { background: #ffedf1; color: var(--red); }
+    .pill-yes { background: #e7f7ed; color: var(--green); padding: 3px 9px; border-radius: 20px; font-size: 10px; font-weight: 800; }
+    .pill-no { background: #f1f5fa; color: #64748b; padding: 3px 9px; border-radius: 20px; font-size: 10px; font-weight: 800; }
+
+    .notice {
+      background: #f0f7ff; border: 1px solid #d8e8ff; border-left: 3px solid var(--blue);
+      padding: 10px 12px; border-radius: 8px; font-size: 11px; color: #3c5c85; margin-top: 12px;
+    }
+    .notice.green { background: #f0fbf4; border-color: #d7f0e0; border-left-color: var(--green); color: #256b42; }
+    .notice.amber { background: #fff9ee; border-color: #f9e6c4; border-left-color: var(--amber); color: #8a5a13; }
+
+    .json {
+      background: #101d2f; color: #cfe6ff; border-radius: 9px; padding: 12px 14px;
+      font-size: 11px; line-height: 1.55; max-height: 190px; overflow: auto; margin: 12px 0 0;
+      white-space: pre-wrap; word-break: break-word; display: none;
+    }
+    .json.show { display: block; }
+    .detail-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 14px; }
+    .detail-box { background: #f7f9fd; border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; }
+    .detail-box span { display: block; font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: .5px; font-weight: 700; }
+    .detail-box strong { font-size: 12px; word-break: break-all; }
+
+    .activity { max-height: 220px; overflow: auto; }
+    .activity-item { display: flex; gap: 10px; padding: 7px 0; border-bottom: 1px solid #eef2f7; font-size: 11px; }
+    .activity-item:last-child { border-bottom: 0; }
+    .activity-item time { color: #94a3b8; font-variant-numeric: tabular-nums; flex: 0 0 62px; }
+    .activity-item.error { color: var(--red); }
+    .activity-item.success { color: var(--green); }
+
+    /* ---------- Login ---------- */
+    .login-overlay {
+      position: fixed; inset: 0; z-index: 50; background: linear-gradient(135deg, #0d243c, #1d4e86);
+      display: grid; place-items: center; padding: 20px;
+    }
+    .login-overlay.hidden { display: none; }
+    .login-card {
+      width: min(860px, 100%); background: #fff; border-radius: 20px; overflow: hidden;
+      display: grid; grid-template-columns: 1fr 1fr; box-shadow: 0 30px 80px rgba(0,0,0,.28);
+    }
+    .login-side {
+      background: linear-gradient(160deg, #12375e, #2563eb); color: #fff; padding: 36px 32px;
+      display: flex; flex-direction: column; justify-content: space-between;
+    }
+    .login-side .brand-mark { background: rgba(255,255,255,.18); box-shadow: none; }
+    .login-side h2 { font-size: 26px; margin-top: 26px; }
+    .login-side p { color: #cfe1fa; font-size: 13px; margin-top: 10px; }
+    .login-side .features { margin-top: 26px; display: flex; flex-direction: column; gap: 11px; }
+    .login-side .features div { font-size: 12px; display: flex; gap: 9px; align-items: center; color: #e2eeff; }
+    .login-side .features b { background: rgba(255,255,255,.16); width: 20px; height: 20px; border-radius: 6px; display: grid; place-items: center; font-size: 11px; }
+    .login-form { padding: 38px 36px; display: flex; flex-direction: column; justify-content: center; }
+    .login-form h3 { font-size: 20px; }
+    .login-form > p { color: var(--muted); font-size: 12px; margin: 6px 0 22px; }
+    .login-form .field { margin-bottom: 13px; }
+    .login-form .btn { width: 100%; padding: 12px; margin-top: 6px; }
+    .login-error { color: var(--red); font-size: 12px; min-height: 18px; margin-top: 8px; }
+    .demo-hint {
+      margin-top: 18px; background: #f4f8ff; border: 1px solid #dce9fb; border-radius: 10px;
+      padding: 12px; font-size: 11px; color: #4c6584;
+    }
+    .demo-hint code { color: #1d4ed8; font-weight: 700; }
+    .demo-hint button { border: 0; background: none; color: var(--blue); font-weight: 700; padding: 0; margin-top: 6px; font-size: 11px; text-decoration: underline; }
+
+    /* ---------- Toasts ---------- */
+    .toasts { position: fixed; right: 20px; bottom: 20px; z-index: 80; display: flex; flex-direction: column; gap: 10px; width: min(340px, calc(100vw - 40px)); }
+    .toast {
+      background: #fff; border: 1px solid var(--border); border-left: 4px solid var(--blue);
+      border-radius: 10px; padding: 12px 14px; box-shadow: 0 12px 30px rgba(15,36,60,.16);
+      font-size: 12px; font-weight: 600; animation: slide .22s ease;
+    }
+    .toast.success { border-left-color: var(--green); }
+    .toast.error { border-left-color: var(--red); }
+    .toast.info { border-left-color: var(--blue); }
+    @keyframes slide { from { opacity: 0; transform: translateX(14px); } to { opacity: 1; transform: none; } }
+
+    @media (max-width: 900px) {
+      .sidebar { width: 74px; flex-basis: 74px; padding: 18px 10px; }
+      .brand span, .brand > div:last-child, .nav-label, .nav-item span, .nav-item .step, .sidebar-foot { display: none; }
+      .brand { justify-content: center; padding-bottom: 18px; }
+      .nav-item { justify-content: center; }
+      .topbar { padding: 14px 18px; }
+      .env-badge, .user div:not(.avatar) { display: none; }
+      .content { padding: 18px 16px 32px; }
+      .login-card { grid-template-columns: 1fr; }
+      .login-side { display: none; }
+    }
   </style>
 </head>
 <body>
-<header>
-  <h1>Gestion d'absence par reconnaissance faciale</h1>
-  <div class="small">OpenStack DevStack · Swift · PostgreSQL · Kafka · FastAPI</div>
-</header>
-<div class="container">
-  <div class="grid">
-    <div class="card">
-      <h2>1) Connexion (enseignant/admin)</h2>
-      <label>Email</label><input id="loginEmail" value="teacher@demo.local" />
-      <label>Mot de passe</label><input id="loginPassword" type="password" value="teacher123" />
-      <button onclick="login()">Se connecter</button>
-      <pre id="loginOut">Non connecté.</pre>
-    </div>
 
-    <div class="card">
-      <h2>2) Créer / voir modules</h2>
-      <label>Code module</label><input id="modCode" value="CLOUD101" />
-      <label>Nom</label><input id="modName" value="Architecture des services cloud" />
-      <button onclick="createModule()">Créer module</button>
-      <button onclick="loadModules()" style="background:#555">Rafraîchir liste</button>
-      <pre id="modulesOut"></pre>
+<div class="app">
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-mark">AF</div>
+      <div><strong>AttendanceFlow</strong><span>Plateforme cloud de présence</span></div>
     </div>
-
-    <div class="card">
-      <h2>3) Ajouter étudiant</h2>
-      <label>Matricule</label><input id="stuNum" value="S004" />
-      <label>Prénom</label><input id="stuFn" value="Nadia" />
-      <label>Nom</label><input id="stuLn" value="Zahra" />
-      <label>Email</label><input id="stuEmail" value="nadia@demo.local" />
-      <label><input type="checkbox" id="stuConsent" checked style="width:auto"/> Consentement biométrique (RGPD)</label>
-      <button onclick="createStudent()">Ajouter étudiant</button>
-      <pre id="studentOut"></pre>
+    <div class="nav-label">Espace de démonstration</div>
+    <nav class="nav">
+      <button class="nav-item active" data-view="dashboard">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+        <span>Vue d'ensemble</span>
+      </button>
+      <button class="nav-item" data-view="setup">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h10"/></svg>
+        <span>Modules &amp; inscriptions</span><span class="step">1</span>
+      </button>
+      <button class="nav-item" data-view="students">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="8" r="3"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><path d="M17 8h5M19.5 5.5v5"/></svg>
+        <span>Étudiants &amp; photos</span><span class="step">2</span>
+      </button>
+      <button class="nav-item" data-view="session">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 11h18"/></svg>
+        <span>Séance &amp; présence</span><span class="step">3</span>
+      </button>
+      <button class="nav-item" data-view="results">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 20V10M12 20V4M19 20v-7"/></svg>
+        <span>Résultats &amp; export</span><span class="step">4</span>
+      </button>
+    </nav>
+    <div class="sidebar-foot">
+      <div class="tech"><span class="status-dot"></span>Stack opérationnelle</div>
+      <div class="tech">Swift · Kafka · PostgreSQL</div>
+      <div class="tech">Docker · Kubernetes · DevStack</div>
     </div>
+  </aside>
 
-    <div class="card">
-      <h2>4) Inscrire étudiant au module</h2>
-      <label>Student ID (UUID)</label><input id="enStu" placeholder="uuid étudiant" />
-      <label>Module ID (UUID)</label><input id="enMod" placeholder="uuid module" />
-      <label>Année académique</label><input id="enYear" value="2025-2026" />
-      <button onclick="enroll()">Inscrire</button>
-      <pre id="enrollOut"></pre>
-    </div>
-
-    <div class="card">
-      <h2>5) Upload photo de référence (Swift)</h2>
-      <label>Student ID</label><input id="refStu" placeholder="uuid étudiant" />
-      <label>Photo de référence</label><input id="refPhoto" type="file" accept="image/*" />
-      <button onclick="uploadRef()">Uploader vers Swift</button>
-      <div class="small">La photo est stockée dans le conteneur Swift <code>student-references</code>; PostgreSQL ne garde que les métadonnées.</div>
-      <pre id="refOut"></pre>
-    </div>
-
-    <div class="card">
-      <h2>6) Importer liste officielle (CSV)</h2>
-      <label>Module ID</label><input id="olMod" placeholder="uuid module" />
-      <label>Date séance</label><input id="olDate" type="date" />
-      <label>Libellé</label><input id="olLabel" value="Séance 1" />
-      <label>CSV (colonne student_number)</label><input id="olFile" type="file" accept=".csv" />
-      <button onclick="uploadOfficialList()">Importer liste officielle</button>
-      <pre id="olOut"></pre>
-    </div>
-
-    <div class="card">
-      <h2>7) Prendre présence (photo groupe)</h2>
-      <label>Module ID</label><input id="attMod" placeholder="uuid module" />
-      <label>Date séance</label><input id="attDate" type="date" />
-      <label>Official List ID (optionnel)</label><input id="attOl" placeholder="uuid liste officielle" />
-      <label>Photo du groupe (étudiants présents)</label><input id="attPhoto" type="file" accept="image/*" />
-      <button onclick="createAttendance()">Envoyer photo & lancer reconnaissance</button>
-      <div class="small">Flux: upload -> Swift -> Kafka (photo.uploaded) -> face-recognition -> Kafka (face.recognized) -> attendance-service -> PostgreSQL (P/A).</div>
-      <pre id="attOut"></pre>
-    </div>
-
-    <div class="card">
-      <h2>8) Consulter résultat / export</h2>
-      <label>Session ID</label><input id="resSession" placeholder="uuid session" />
-      <div class="row">
-        <button onclick="loadSession()">Voir session</button>
-        <button onclick="loadRecords()" style="background:#555">Voir présences</button>
+  <div class="main">
+    <header class="topbar">
+      <div>
+        <div class="crumb">Espace professeur / <span id="crumbView">Vue d'ensemble</span></div>
+        <h1 id="pageTitle">Bonjour, <span id="greetName">Professeur</span></h1>
       </div>
-      <button onclick="exportCsv()" style="background:#0a7a2f">Exporter CSV (P/A)</button>
-      <pre id="resOut"></pre>
-      <div id="recordsTable"></div>
-    </div>
-  </div>
+      <div class="top-actions">
+        <span class="env-badge"><i></i>Démonstration</span>
+        <div class="user">
+          <div class="avatar" id="avatar">PD</div>
+          <div><strong id="userName">—</strong><small id="userRole">—</small></div>
+        </div>
+        <button class="btn ghost" id="logoutBtn">Déconnexion</button>
+      </div>
+    </header>
 
-  <div class="card" style="margin-top:16px;">
-    <h2>Journal</h2>
-    <pre id="log">Prêt.</pre>
+    <main class="content">
+
+      <!-- ============ DASHBOARD ============ -->
+      <section class="view active" id="view-dashboard">
+        <div class="hero">
+          <div class="eyebrow">Système intelligent de pointage</div>
+          <h2>Gérez vos présences en quelques clics</h2>
+          <p>Déposez une photo de groupe, laissez le moteur de reconnaissance faciale identifier les étudiants, puis exportez la feuille de présence au format CSV.</p>
+          <span class="pill">Flux temps réel : Swift → Kafka → PostgreSQL</span>
+        </div>
+
+        <div class="stats">
+          <div class="stat"><div class="ico"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 5h16v14H4zM4 10h16"/></svg></div><div><strong id="statModules">0</strong><span>Modules actifs</span></div></div>
+          <div class="stat"><div class="ico teal"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="8" r="3"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/></svg></div><div><strong id="statStudents">0</strong><span>Étudiants inscrits</span></div></div>
+          <div class="stat"><div class="ico amber"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4M16 3v4M3 11h18"/></svg></div><div><strong id="statSessions">0</strong><span>Séances enregistrées</span></div></div>
+          <div class="stat"><div class="ico green"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6L9 17l-5-5"/></svg></div><div><strong id="statPresence">—</strong><span>Présence dernière séance</span></div></div>
+        </div>
+
+        <div class="grid">
+          <div class="card">
+            <div class="card-head">
+              <div class="icon-bubble"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h6l2 5 2-5h6"/><path d="M4 17h16"/></svg></div>
+              <div><h2>Le flux de traitement</h2><p>Chaque étape est tracée dans l'infrastructure cloud.</p></div>
+            </div>
+            <div class="pipeline">
+              <span class="pipe-step">Photo</span><span class="pipe-arrow">→</span>
+              <span class="pipe-step">Swift</span><span class="pipe-arrow">→</span>
+              <span class="pipe-step">Kafka</span><span class="pipe-arrow">→</span>
+              <span class="pipe-step">Reconnaissance</span><span class="pipe-arrow">→</span>
+              <span class="pipe-step">PostgreSQL</span><span class="pipe-arrow">→</span>
+              <span class="pipe-step">Liste P/A</span>
+            </div>
+            <div class="notice green">Les images restent dans Swift. PostgreSQL ne conserve que les métadonnées (conformité RGPD).</div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <div class="icon-bubble teal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></svg></div>
+              <div><h2>Démarrage rapide</h2><p>Suivez les étapes dans l'ordre pour une démo complète.</p></div>
+            </div>
+            <div class="quick">
+              <button onclick="go('setup')"><span class="num">1</span><span><strong>Créer le module et inscrire les étudiants</strong><small>Définir le référentiel de classe</small></span></button>
+              <button onclick="go('students')"><span class="num">2</span><span><strong>Déposer les photos de référence</strong><small>Stockage sécurisé dans Swift</small></span></button>
+              <button onclick="go('session')"><span class="num">3</span><span><strong>Importer la liste puis prendre la présence</strong><small>Analyse automatique de la photo de groupe</small></span></button>
+              <button onclick="go('results')"><span class="num">4</span><span><strong>Consulter et exporter la feuille P/A</strong><small>Résultat final au format CSV</small></span></button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <div class="icon-bubble amber"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 8v5l3 2"/><circle cx="12" cy="12" r="9"/></svg></div>
+            <div><h2>Journal d'activité</h2><p>Dernières actions effectuées dans l'interface.</p></div>
+          </div>
+          <div class="activity" id="activity"><div class="activity-item"><time>—</time><span>En attente d'actions.</span></div></div>
+        </div>
+      </section>
+
+      <!-- ============ SETUP ============ -->
+      <section class="view" id="view-setup">
+        <div class="grid">
+          <div class="card">
+            <div class="card-head">
+              <div class="icon-bubble"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg></div>
+              <div><h2>Créer un module</h2><p>Un module regroupe les étudiants d'une même classe.</p></div>
+            </div>
+            <div class="form-grid">
+              <div class="field"><label for="modCode">Code du module</label><input id="modCode" type="text" value="CLOUD101" /></div>
+              <div class="field"><label for="modName">Intitulé</label><input id="modName" type="text" value="Architecture des services cloud" /></div>
+            </div>
+            <div class="actions"><button class="btn" onclick="createModule()">Créer module</button><button class="btn secondary" onclick="loadModules(true)">Actualiser la liste</button></div>
+            <pre class="json" id="moduleOut"></pre>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <div class="icon-bubble teal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h10"/></svg></div>
+              <div><h2>Modules disponibles</h2><p>Sélectionnez un module pour l'utiliser dans les étapes suivantes.</p></div>
+            </div>
+            <div class="table-wrap" id="modulesTable"><div class="empty">Chargement…</div></div>
+          </div>
+        </div>
+
+        <div class="grid">
+          <div class="card">
+            <div class="card-head">
+              <div class="icon-bubble amber"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="8" r="3"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><path d="M17 8h5M19.5 5.5v5"/></svg></div>
+              <div><h2>Inscrire un étudiant</h2><p>L'inscription définit la liste de référence de la séance.</p></div>
+            </div>
+            <div class="form-grid">
+              <div class="field"><label for="enrollStudent">Étudiant</label><select id="enrollStudent"></select></div>
+              <div class="field"><label for="enrollModule">Module</label><select id="enrollModule"></select></div>
+              <div class="field full"><label for="enYear">Année académique</label><input id="enYear" type="text" value="2025-2026" /></div>
+            </div>
+            <div class="actions"><button class="btn" onclick="enroll()">Inscrire</button></div>
+            <pre class="json" id="enrollOut"></pre>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <div class="spacer"></div>
+              <div><h2>Étudiants inscrits au module</h2><p id="enrolledSubtitle">Sélectionnez un module pour voir la classe.</p></div>
+            </div>
+            <div class="table-wrap" id="enrolledTable"><div class="empty">Aucun module sélectionné.</div></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ STUDENTS ============ -->
+      <section class="view" id="view-students">
+        <div class="grid">
+          <div class="card">
+            <div class="card-head">
+              <div class="icon-bubble"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg></div>
+              <div><h2>Ajouter un étudiant</h2><p>Le consentement biométrique est obligatoire avant tout upload.</p></div>
+            </div>
+            <div class="form-grid">
+              <div class="field"><label for="stuNum">Matricule</label><input id="stuNum" type="text" placeholder="S006" /></div>
+              <div class="field"><label for="stuFn">Prénom</label><input id="stuFn" type="text" placeholder="Prénom" /></div>
+              <div class="field"><label for="stuLn">Nom</label><input id="stuLn" type="text" placeholder="Nom" /></div>
+              <div class="field"><label for="stuEmail">Email</label><input id="stuEmail" type="email" placeholder="etudiant@demo.local" /></div>
+              <div class="field full"><label class="check"><input type="checkbox" id="stuConsent" checked /> Consentement biométrique (RGPD)</label></div>
+            </div>
+            <div class="actions"><button class="btn" onclick="createStudent()">Ajouter étudiant</button><button class="btn secondary" onclick="loadStudents(true)">Actualiser la liste</button></div>
+            <pre class="json" id="studentOut"></pre>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <div class="icon-bubble teal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.5" cy="10" r="1.5"/><path d="M21 16l-5-5-5 5"/></svg></div>
+              <div><h2>Photo de référence</h2><p>L'image est envoyée dans le conteneur Swift <code>student-references</code>.</p></div>
+            </div>
+            <div class="form-grid">
+              <div class="field full"><label for="refStudent">Étudiant</label><select id="refStudent"></select></div>
+              <div class="field full"><label for="refPhoto">Photo (JPG ou PNG)</label><input id="refPhoto" type="file" accept="image/*" /></div>
+            </div>
+            <div class="actions"><button class="btn" onclick="uploadRef()">Uploader vers Swift</button><button class="btn secondary" onclick="loadRefPhotos()">Voir photos déposées</button></div>
+            <div class="notice">Aucun binaire n'est écrit dans PostgreSQL : seuls le chemin Swift, la taille et l'empreinte sont conservés.</div>
+            <pre class="json" id="refOut"></pre>
+            <div class="table-wrap" id="refTable" style="margin-top:12px;"></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <div class="icon-bubble amber"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="8" r="3"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/></svg></div>
+            <div><h2>Référentiel étudiants</h2><p>Cochez le consentement pour les étudiants photographiés.</p></div>
+          </div>
+          <div class="table-wrap" id="studentsTable"><div class="empty">Chargement…</div></div>
+        </div>
+      </section>
+
+      <!-- ============ SESSION ============ -->
+      <section class="view" id="view-session">
+        <div class="grid">
+          <div class="card">
+            <div class="card-head">
+              <div class="icon-bubble"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 20h16"/></svg></div>
+              <div><h2>Importer la liste officielle</h2><p>CSV avec une colonne <code>student_number</code> (ex. S001).</p></div>
+            </div>
+            <div class="form-grid">
+              <div class="field"><label for="olModule">Module</label><select id="olModule"></select></div>
+              <div class="field"><label for="olDate">Date de séance</label><input id="olDate" type="date" /></div>
+              <div class="field"><label for="olLabel">Libellé</label><input id="olLabel" type="text" value="Séance 1" /></div>
+              <div class="field"><label for="olFile">Fichier CSV</label><input id="olFile" type="file" accept=".csv,text/csv" /></div>
+            </div>
+            <div class="actions"><button class="btn" onclick="uploadOfficialList()">Importer liste officielle</button></div>
+            <pre class="json" id="olOut"></pre>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <div class="icon-bubble teal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h10"/></svg></div>
+              <div><h2>Listes importées</h2><p>Historique des listes officielles du module sélectionné.</p></div>
+            </div>
+            <div class="table-wrap" id="officialListsTable"><div class="empty">Sélectionnez un module.</div></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <div class="icon-bubble amber"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.5" cy="10" r="1.5"/><path d="M21 16l-5-5-5 5"/></svg></div>
+            <div><h2>Prendre la présence</h2><p>Envoyez la photo du groupe pour lancer l'analyse automatique.</p></div>
+          </div>
+          <div class="form-grid">
+            <div class="field"><label for="attModule">Module</label><select id="attModule"></select></div>
+            <div class="field"><label for="attDate">Date de séance</label><input id="attDate" type="date" /></div>
+            <div class="field"><label for="attOl">Liste officielle (optionnelle)</label><select id="attOl"><option value="">Toute la classe inscrite</option></select></div>
+            <div class="field"><label for="attPhoto">Photo de groupe</label><input id="attPhoto" type="file" accept="image/*" /></div>
+          </div>
+          <div class="actions"><button class="btn" onclick="createAttendance()">Envoyer photo &amp; lancer reconnaissance</button></div>
+          <div class="notice amber">Le traitement est asynchrone : la session passe en <b>PROCESSING</b> puis en <b>COMPLETED</b>. Le suivi se fait automatiquement dans l'onglet Résultats.</div>
+          <pre class="json" id="attOut"></pre>
+        </div>
+      </section>
+
+      <!-- ============ RESULTS ============ -->
+      <section class="view" id="view-results">
+        <div class="card">
+          <div class="card-head">
+            <div class="icon-bubble teal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 20V10M12 20V4M19 20v-7"/></svg></div>
+            <div><h2>Séance et résultats</h2><p>Choisissez une séance pour afficher la liste définitive des présences.</p></div>
+            <div class="spacer"></div>
+            <button class="btn secondary" onclick="loadSessions(true)">Actualiser</button>
+          </div>
+          <div class="form-grid">
+            <div class="field full"><label for="resultSession">Séance</label><select id="resultSession"></select></div>
+          </div>
+          <div class="actions">
+            <button class="btn secondary" onclick="loadSession()">Voir session</button>
+            <button class="btn" onclick="loadRecords()">Voir présences</button>
+            <button class="btn success" onclick="exportCsv()">Exporter CSV (P/A)</button>
+          </div>
+          <div class="detail-grid" id="sessionDetails" style="margin-top:16px;"></div>
+          <pre class="json" id="resOut"></pre>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <div class="icon-bubble"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h10"/></svg></div>
+            <div><h2>Liste des présences</h2><p id="recordsSubtitle">Statut <b>P</b> : présent · <b>A</b> : absent.</p></div>
+            <div class="spacer"></div>
+            <span class="pill-status COMPLETED" id="recordsSummary">—</span>
+          </div>
+          <div class="table-wrap" id="recordsTable"><div class="empty">Sélectionnez une séance puis cliquez sur « Voir présences ».</div></div>
+        </div>
+      </section>
+
+    </main>
   </div>
 </div>
 
+<!-- ============ LOGIN ============ -->
+<div class="login-overlay" id="loginOverlay">
+  <div class="login-card">
+    <div class="login-side">
+      <div class="brand">
+        <div class="brand-mark">AF</div>
+        <div><strong>AttendanceFlow</strong><span>Plateforme cloud de présence</span></div>
+      </div>
+      <div>
+        <h2>La présence, sans paperasse.</h2>
+        <p>Une solution complète qui combine reconnaissance faciale, stockage cloud et traitement temps réel pour automatiser vos feuilles de présence.</p>
+        <div class="features">
+          <div><b>1</b> Référentiel étudiants et consentement RGPD</div>
+          <div><b>2</b> Photos hébergées dans Swift, jamais en base</div>
+          <div><b>3</b> Analyse asynchrone via Kafka</div>
+          <div><b>4</b> Export CSV prêt à l'emploi</div>
+        </div>
+      </div>
+      <div class="small" style="color:#9db6d4;">Environnement de démonstration sécurisé</div>
+    </div>
+    <form class="login-form" id="loginForm">
+      <h3>Connexion à votre espace</h3>
+      <p>Utilisez un compte enseignant ou administrateur pour continuer.</p>
+      <div class="field"><label for="loginEmail">Adresse email</label><input id="loginEmail" type="email" value="teacher@demo.local" autocomplete="username" /></div>
+      <div class="field"><label for="loginPassword">Mot de passe</label><input id="loginPassword" type="password" value="teacher123" autocomplete="current-password" /></div>
+      <div class="login-error" id="loginError"></div>
+      <button class="btn" type="submit">Se connecter</button>
+      <div class="demo-hint">
+        Compte de démonstration : <code>teacher@demo.local</code> / <code>teacher123</code>
+        <br />ou <code>admin@demo.local</code> / <code>admin123</code>
+        <br /><button type="button" onclick="fillDemo()">Remplir les identifiants de démo</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="toasts" id="toasts"></div>
+
 <script src="config.js"></script>
 <script>
-const AUTH = (window.AUTH_API_URL || 'http://localhost:8001');
-const STUDENT = (window.STUDENT_API_URL || 'http://localhost:8002');
-const ATT = (window.ATTENDANCE_API_URL || 'http://localhost:8004');
-let token = localStorage.getItem('token') || '';
+  /* ---------------- Configuration & état ---------------- */
+  const AUTH = window.AUTH_API_URL || 'http://localhost:8001';
+  const STUDENT = window.STUDENT_API_URL || 'http://localhost:8002';
+  const ATT = window.ATTENDANCE_API_URL || 'http://localhost:8004';
+  const $ = (id) => document.getElementById(id);
 
-function log(msg){ const el=document.getElementById('log'); el.textContent = `[${new Date().toLocaleTimeString()}] ${msg}\n` + el.textContent; }
-function authHeaders(json=true){ const h={}; if(json) h['Content-Type']='application/json'; if(token) h['Authorization']='Bearer '+token; return h; }
-async function show(res, elId){ const t = await res.text(); let out=t; try{ out=JSON.stringify(JSON.parse(t), null, 2);}catch(e){} document.getElementById(elId).textContent=out; return out; }
+  let token = localStorage.getItem('token') || '';
+  let user = JSON.parse(localStorage.getItem('user') || 'null');
+  let modules = [];
+  let students = [];
+  let sessions = [];
+  let officialLists = [];
+  let pollTimer = null;
 
-async function login(){
-  const body={email:loginEmail.value, password:loginPassword.value};
-  const res=await fetch(AUTH+'/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
-  const data=await res.json(); if(data.access_token){ token=data.access_token; localStorage.setItem('token', token); log('Connecté.'); }
-  loginOut.textContent=JSON.stringify(data,null,2);
-}
-async function createModule(){
-  const res=await fetch(STUDENT+'/modules',{method:'POST',headers:authHeaders(),body:JSON.stringify({code:modCode.value,name:modName.value})});
-  await show(res,'modulesOut'); loadModules();
-}
-async function loadModules(){ const res=await fetch(STUDENT+'/modules',{headers:authHeaders(false)}); await show(res,'modulesOut'); }
-async function createStudent(){
-  const body={student_number:stuNum.value,first_name:stuFn.value,last_name:stuLn.value,email:stuEmail.value,consent_biometric:stuConsent.checked};
-  const res=await fetch(STUDENT+'/students',{method:'POST',headers:authHeaders(),body:JSON.stringify(body)});
-  await show(res,'studentOut');
-}
-async function enroll(){
-  const body={student_id:enStu.value,module_id:enMod.value,academic_year:enYear.value};
-  const res=await fetch(STUDENT+'/enrollments',{method:'POST',headers:authHeaders(),body:JSON.stringify(body)});
-  await show(res,'enrollOut');
-}
-async function uploadRef(){
-  const fd=new FormData(); fd.append('file', refPhoto.files[0]);
-  const res=await fetch(STUDENT+`/students/${encodeURIComponent(refStu.value)}/reference-photo`,{method:'POST',headers:{'Authorization':'Bearer '+token},body:fd});
-  await show(res,'refOut');
-}
-async function uploadOfficialList(){
-  const fd=new FormData(); fd.append('session_date', olDate.value); fd.append('session_label', olLabel.value); fd.append('file', olFile.files[0]);
-  const res=await fetch(STUDENT+`/modules/${encodeURIComponent(olMod.value)}/official-list`,{method:'POST',headers:{'Authorization':'Bearer '+token},body:fd});
-  await show(res,'olOut');
-}
-async function createAttendance(){
-  const fd=new FormData();
-  fd.append('module_id', attMod.value); fd.append('session_date', attDate.value);
-  if(attOl.value) fd.append('official_list_id', attOl.value);
-  fd.append('photo', attPhoto.files[0]);
-  const res=await fetch(ATT+'/sessions',{method:'POST',headers:{'Authorization':'Bearer '+token},body:fd});
-  const txt = await show(res,'attOut');
-  try{ const d=JSON.parse(txt); if(d.session_id){ resSession.value=d.session_id; log('Session créée: '+d.session_id+' (traitement async Kafka)'); } }catch(e){}
-}
-async function loadSession(){
-  const res=await fetch(ATT+`/sessions/${encodeURIComponent(resSession.value)}`,{headers:authHeaders(false)});
-  await show(res,'resOut');
-}
-async function loadRecords(){
-  const res=await fetch(ATT+`/sessions/${encodeURIComponent(resSession.value)}/records`,{headers:authHeaders(false)});
-  const txt = await show(res,'resOut');
-  try{
-    const rows=JSON.parse(txt);
-    let html='<table><tr><th>Matricule</th><th>Nom</th><th>Prénom</th><th>Statut</th><th>Confiance</th></tr>';
-    for(const r of rows){ html+=`<tr><td>${r.student_number}</td><td>${r.last_name}</td><td>${r.first_name}</td><td class="${r.status}">${r.status}</td><td>${r.confidence??''}</td></tr>`; }
-    html+='</table>'; recordsTable.innerHTML=html;
-  }catch(e){ recordsTable.innerHTML=''; }
-}
-async function exportCsv(){
-  // fetch avec le token (window.open n'envoie pas l'en-tete Authorization -> 401)
-  const res=await fetch(ATT+`/sessions/${encodeURIComponent(resSession.value)}/export.csv`,{headers:authHeaders(false)});
-  if(!res.ok){ log('Export CSV impossible: HTTP '+res.status); return; }
-  const blob=await res.blob();
-  const a=document.createElement('a');
-  a.href=URL.createObjectURL(blob); a.download=`presence_${resSession.value}.csv`;
-  document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(a.href);
-  log('Export CSV telecharge.');
-}
+  const VIEW_TITLES = {
+    dashboard: "Vue d'ensemble",
+    setup: 'Modules & inscriptions',
+    students: 'Étudiants & photos',
+    session: 'Séance & présence',
+    results: 'Résultats & export'
+  };
 
-loadModules().catch(()=>{});
+  /* ---------------- Utilitaires ---------------- */
+  function esc(v) {
+    return String(v ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  }
+  function shortId(v) { return v ? String(v).slice(0, 8) + '…' : '—'; }
+  function today() { return new Date().toISOString().slice(0, 10); }
+
+  function toast(message, type = 'info') {
+    const el = document.createElement('div');
+    el.className = 'toast ' + type;
+    el.textContent = message;
+    $('toasts').appendChild(el);
+    setTimeout(() => el.remove(), 4200);
+  }
+
+  function activity(message, type = '') {
+    const row = document.createElement('div');
+    row.className = 'activity-item ' + type;
+    row.innerHTML = `<time>${new Date().toLocaleTimeString('fr-FR')}</time><span>${esc(message)}</span>`;
+    const list = $('activity');
+    if (list.children.length === 1 && list.firstElementChild.querySelector('time').textContent === '—') list.innerHTML = '';
+    list.prepend(row);
+  }
+
+  function output(id, data) {
+    const el = $(id);
+    el.textContent = typeof data === 'string' ? data : JSON.stringify(data, null, 2);
+    el.classList.add('show');
+  }
+
+  async function api(url, options = {}) {
+    const headers = { ...(options.headers || {}) };
+    if (token) headers['Authorization'] = 'Bearer ' + token;
+    const isForm = options.body instanceof FormData;
+    if (options.body && !isForm && !headers['Content-Type']) headers['Content-Type'] = 'application/json';
+    const res = await fetch(url, { ...options, headers });
+    const text = await res.text();
+    let data = text;
+    try { data = text ? JSON.parse(text) : null; } catch (e) { /* texte brut */ }
+    if (!res.ok) {
+      if (res.status === 401) { forceLogout(); throw new Error('Session expirée, veuillez vous reconnecter.'); }
+      const detail = data && data.detail ? data.detail : ('Erreur HTTP ' + res.status);
+      throw new Error(typeof detail === 'string' ? detail : JSON.stringify(detail));
+    }
+    return data;
+  }
+
+  async function run(action, successMessage) {
+    try {
+      const result = await action();
+      if (successMessage) { toast(successMessage, 'success'); activity(successMessage, 'success'); }
+      return result;
+    } catch (err) {
+      toast(err.message || 'Une erreur est survenue.', 'error');
+      activity('Erreur : ' + (err.message || 'inconnue'), 'error');
+      return null;
+    }
+  }
+
+  /* ---------------- Navigation ---------------- */
+  function go(view) {
+    document.querySelectorAll('.nav-item').forEach((b) => b.classList.toggle('active', b.dataset.view === view));
+    document.querySelectorAll('.view').forEach((v) => v.classList.toggle('active', v.id === 'view-' + view));
+    $('crumbView').textContent = VIEW_TITLES[view];
+    const titles = {
+      dashboard: `Bonjour, ${user ? user.name.split(' ')[0] : 'Professeur'}`,
+      setup: 'Modules & inscriptions',
+      students: 'Étudiants & photos de référence',
+      session: 'Séance & prise de présence',
+      results: 'Résultats & export'
+    };
+    $('pageTitle').textContent = titles[view];
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+  document.querySelectorAll('.nav-item').forEach((btn) => btn.addEventListener('click', () => go(btn.dataset.view)));
+
+  /* ---------------- Authentification ---------------- */
+  function fillDemo() {
+    $('loginEmail').value = 'teacher@demo.local';
+    $('loginPassword').value = 'teacher123';
+    $('loginError').textContent = '';
+  }
+  function showLogin() { $('loginOverlay').classList.remove('hidden'); }
+  function forceLogout() {
+    token = ''; user = null;
+    localStorage.removeItem('token'); localStorage.removeItem('user');
+    showLogin();
+  }
+  $('logoutBtn').addEventListener('click', () => {
+    forceLogout(); activity('Déconnexion.'); toast('Vous êtes déconnecté.', 'info');
+  });
+  $('loginForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    $('loginError').textContent = '';
+    const body = { email: $('loginEmail').value.trim(), password: $('loginPassword').value };
+    try {
+      const res = await fetch(AUTH + '/auth/login', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
+      });
+      const data = await res.json();
+      if (!res.ok || !data.access_token) throw new Error(data.detail || 'Identifiants invalides');
+      token = data.access_token;
+      user = { name: data.name || 'Professeur', role: data.role || 'teacher', email: body.email };
+      localStorage.setItem('token', token);
+      localStorage.setItem('user', JSON.stringify(user));
+      $('loginOverlay').classList.add('hidden');
+      applyUser();
+      await refreshAll();
+      toast('Connexion réussie. Bienvenue !', 'success');
+      activity('Connexion de ' + user.name + '.', 'success');
+    } catch (err) {
+      $('loginError').textContent = err.message || 'Connexion impossible.';
+    }
+  });
+
+  function applyUser() {
+    if (!user) return;
+    $('userName').textContent = user.name;
+    $('userRole').textContent = user.role === 'admin' ? 'Administrateur' : 'Enseignant';
+    $('avatar').textContent = user.name.split(' ').map((w) => w[0]).join('').slice(0, 2).toUpperCase();
+    $('greetName').textContent = user.name.split(' ')[0];
+  }
+
+  /* ---------------- Chargement des données ---------------- */
+  function optionsFrom(items, labelFn, placeholder) {
+    return `<option value="">${esc(placeholder)}</option>` + items.map((it) =>
+      `<option value="${esc(it.id)}">${esc(labelFn(it))}</option>`).join('');
+  }
+  function fillSelects() {
+    const moduleLabel = (m) => `${m.code} — ${m.name}`;
+    const studentLabel = (s) => `${s.student_number} — ${s.first_name} ${s.last_name}`;
+    const keep = (id) => $(id).value;
+    const old = {
+      enrollModule: keep('enrollModule'), olModule: keep('olModule'), attModule: keep('attModule'),
+      enrollStudent: keep('enrollStudent'), refStudent: keep('refStudent')
+    };
+    const moduleOptions = optionsFrom(modules, moduleLabel, 'Choisir un module…');
+    ['enrollModule', 'olModule', 'attModule'].forEach((id) => {
+      $(id).innerHTML = moduleOptions;
+      if (old[id] && modules.some((m) => m.id === old[id])) $(id).value = old[id];
+      else if (modules[0]) $(id).value = modules[0].id;
+    });
+    const studentOptions = optionsFrom(students, studentLabel, 'Choisir un étudiant…');
+    ['enrollStudent', 'refStudent'].forEach((id) => {
+      $(id).innerHTML = studentOptions;
+      if (old[id] && students.some((s) => s.id === old[id])) $(id).value = old[id];
+    });
+    const sessionOptions = optionsFrom(sessions, (s) =>
+      `${s.module_code || 'Module'} · ${s.session_date} · ${s.status} · ${shortId(s.id)}`, 'Choisir une séance…');
+    $('resultSession').innerHTML = sessionOptions;
+    if (sessions[0]) $('resultSession').value = sessions[0].id;
+    onModuleChange();
+  }
+
+  async function loadModules(notify = false) {
+    try {
+      modules = await api(STUDENT + '/modules');
+      $('modulesTable').innerHTML = modules.length ? `<table><thead><tr><th>Code</th><th>Intitulé</th><th>Identifiant</th></tr></thead><tbody>` +
+        modules.map((m) => `<tr><td><b>${esc(m.code)}</b></td><td>${esc(m.name)}</td><td><code>${esc(shortId(m.id))}</code></td></tr>`).join('') +
+        `</tbody></table>` : '<div class="empty">Aucun module. Créez-en un pour commencer.</div>';
+      fillSelects();
+      $('statModules').textContent = modules.length;
+      if (notify) toast(modules.length + ' module(s) chargé(s).', 'success');
+    } catch (err) { if (notify) toast(err.message, 'error'); }
+  }
+
+  async function loadStudents(notify = false) {
+    try {
+      students = await api(STUDENT + '/students');
+      $('studentsTable').innerHTML = students.length ? `<table><thead><tr><th>Matricule</th><th>Nom</th><th>Prénom</th><th>Email</th><th>Consentement</th><th>Identifiant</th></tr></thead><tbody>` +
+        students.map((s) => `<tr><td><b>${esc(s.student_number)}</b></td><td>${esc(s.last_name)}</td><td>${esc(s.first_name)}</td><td class="muted">${esc(s.email || '—')}</td><td>${s.consent_biometric ? '<span class="pill-yes">Donné</span>' : '<span class="pill-no">Non</span>'}</td><td><code>${esc(shortId(s.id))}</code></td></tr>`).join('') +
+        `</tbody></table>` : '<div class="empty">Aucun étudiant enregistré.</div>';
+      fillSelects();
+      $('statStudents').textContent = students.length;
+      if (notify) toast(students.length + ' étudiant(s) chargé(s).', 'success');
+    } catch (err) { if (notify) toast(err.message, 'error'); }
+  }
+
+  async function loadSessions(notify = false) {
+    try {
+      const id = $('attModule').value;
+      sessions = await api(ATT + '/sessions' + (id ? '?module_id=' + encodeURIComponent(id) : ''));
+      fillSelects();
+      $('statSessions').textContent = sessions.length;
+      const last = sessions[0];
+      if (last && last.status === 'COMPLETED') {
+        const recs = await api(ATT + `/sessions/${encodeURIComponent(last.id)}/records`);
+        const p = recs.filter((r) => r.status === 'P').length;
+        $('statPresence').textContent = recs.length ? `${p}/${recs.length}` : '—';
+      } else {
+        $('statPresence').textContent = last ? last.status : '—';
+      }
+      if (notify) toast(sessions.length + ' séance(s) chargée(s).', 'success');
+    } catch (err) { if (notify) toast(err.message, 'error'); }
+  }
+
+  async function loadEnrolled() {
+    const mid = $('enrollModule').value;
+    if (!mid) { $('enrolledTable').innerHTML = '<div class="empty">Aucun module sélectionné.</div>'; return; }
+    const m = modules.find((x) => x.id === mid);
+    $('enrolledSubtitle').textContent = m ? `Classe : ${m.code} — ${m.name}` : '';
+    try {
+      const rows = await api(STUDENT + `/modules/${encodeURIComponent(mid)}/students`);
+      $('enrolledTable').innerHTML = rows.length ? `<table><thead><tr><th>Matricule</th><th>Nom complet</th><th>Email</th></tr></thead><tbody>` +
+        rows.map((s) => `<tr><td><b>${esc(s.student_number)}</b></td><td>${esc(s.first_name)} ${esc(s.last_name)}</td><td class="muted">${esc(s.email || '—')}</td></tr>`).join('') +
+        '</tbody></table>' : '<div class="empty">Aucun étudiant inscrit dans ce module.</div>';
+    } catch (err) { $('enrolledTable').innerHTML = '<div class="empty">' + esc(err.message) + '</div>'; }
+  }
+
+  async function loadOfficialLists() {
+    const mid = $('olModule').value;
+    if (!mid) { $('officialListsTable').innerHTML = '<div class="empty">Sélectionnez un module.</div>'; return; }
+    try {
+      officialLists = await api(STUDENT + `/modules/${encodeURIComponent(mid)}/official-lists`);
+      $('officialListsTable').innerHTML = officialLists.length ? `<table><thead><tr><th>Date</th><th>Libellé</th><th>Étudiants</th><th>Fichier</th></tr></thead><tbody>` +
+        officialLists.map((l) => `<tr><td>${esc(l.session_date)}</td><td>${esc(l.session_label || '—')}</td><td><b>${esc(l.student_count)}</b></td><td class="muted">${esc(l.source_filename || '—')}</td></tr>`).join('') +
+        '</tbody></table>' : '<div class="empty">Aucune liste importée pour ce module.</div>';
+      updateOfficialOptions();
+    } catch (err) { $('officialListsTable').innerHTML = '<div class="empty">' + esc(err.message) + '</div>'; }
+  }
+
+  function updateOfficialOptions() {
+    const attMid = $('attModule').value;
+    const olMid = $('olModule').value;
+    const list = attMid === olMid ? officialLists : [];
+    const current = $('attOl').value;
+    $('attOl').innerHTML = '<option value="">Toute la classe inscrite</option>' +
+      list.map((l) => `<option value="${esc(l.id)}">${esc(l.session_date)} — ${esc(l.session_label || 'Séance')} (${esc(l.student_count)} étudiants)</option>`).join('');
+    if (list.some((l) => l.id === current)) $('attOl').value = current;
+  }
+
+  function onModuleChange() {
+    loadEnrolled();
+    loadOfficialLists();
+  }
+  ['enrollModule', 'olModule', 'attModule'].forEach((id) => $(id).addEventListener('change', () => {
+    if (id === 'attModule') loadSessions();
+    onModuleChange();
+  }));
+
+  async function loadRefPhotos() {
+    const sid = $('refStudent').value;
+    if (!sid) { toast('Sélectionnez un étudiant.', 'info'); return; }
+    try {
+      const rows = await api(STUDENT + `/students/${encodeURIComponent(sid)}/reference-photos`);
+      $('refTable').innerHTML = rows.length ? `<table><thead><tr><th>Objet Swift</th><th>Taille</th><th>Actif</th></tr></thead><tbody>` +
+        rows.map((r) => `<tr><td><code>${esc(shortId(r.swift_object_key))}</code></td><td>${esc(r.size_bytes)} o</td><td>${r.is_active ? '<span class="pill-yes">Oui</span>' : '<span class="pill-no">Non</span>'}</td></tr>`).join('') +
+        '</tbody></table>' : '<div class="empty">Aucune photo de référence pour cet étudiant.</div>';
+    } catch (err) { toast(err.message, 'error'); }
+  }
+
+  async function refreshAll() {
+    await loadModules();
+    await loadStudents();
+    await loadSessions();
+  }
+
+  /* ---------------- Actions ---------------- */
+  async function createModule() {
+    const result = await run(async () => {
+      const data = await api(STUDENT + '/modules', {
+        method: 'POST', body: JSON.stringify({ code: $('modCode').value.trim(), name: $('modName').value.trim() })
+      });
+      output('moduleOut', data);
+      await loadModules();
+      if (data && data.id) { $('enrollModule').value = data.id; $('olModule').value = data.id; $('attModule').value = data.id; onModuleChange(); }
+      return data;
+    }, 'Module créé avec succès.');
+    return result;
+  }
+
+  async function createStudent() {
+    return run(async () => {
+      const body = {
+        student_number: $('stuNum').value.trim(), first_name: $('stuFn').value.trim(),
+        last_name: $('stuLn').value.trim(), email: $('stuEmail').value.trim(),
+        consent_biometric: $('stuConsent').checked
+      };
+      const data = await api(STUDENT + '/students', { method: 'POST', body: JSON.stringify(body) });
+      output('studentOut', data);
+      await loadStudents();
+      if (data && data.id) $('refStudent').value = data.id;
+      $('stuNum').value = ''; $('stuFn').value = ''; $('stuLn').value = ''; $('stuEmail').value = '';
+      return data;
+    }, 'Étudiant ajouté au référentiel.');
+  }
+
+  async function enroll() {
+    return run(async () => {
+      const body = { student_id: $('enrollStudent').value, module_id: $('enrollModule').value, academic_year: $('enYear').value.trim() };
+      if (!body.student_id || !body.module_id) throw new Error('Sélectionnez un étudiant et un module.');
+      const data = await api(STUDENT + '/enrollments', { method: 'POST', body: JSON.stringify(body) });
+      output('enrollOut', data);
+      await loadEnrolled();
+      return data;
+    }, 'Étudiant inscrit au module.');
+  }
+
+  async function uploadRef() {
+    return run(async () => {
+      const sid = $('refStudent').value;
+      const file = $('refPhoto').files[0];
+      if (!sid || !file) throw new Error('Sélectionnez un étudiant et une photo.');
+      const fd = new FormData(); fd.append('file', file);
+      const data = await api(STUDENT + `/students/${encodeURIComponent(sid)}/reference-photo`, { method: 'POST', body: fd });
+      output('refOut', data);
+      await loadRefPhotos();
+      return data;
+    }, 'Photo de référence envoyée dans Swift.');
+  }
+
+  async function uploadOfficialList() {
+    return run(async () => {
+      const mid = $('olModule').value;
+      const file = $('olFile').files[0];
+      if (!mid || !file) throw new Error('Sélectionnez un module et un fichier CSV.');
+      const fd = new FormData();
+      fd.append('session_date', $('olDate').value || today());
+      fd.append('session_label', $('olLabel').value.trim());
+      fd.append('file', file);
+      const data = await api(STUDENT + `/modules/${encodeURIComponent(mid)}/official-list`, { method: 'POST', body: fd });
+      output('olOut', data);
+      await loadOfficialLists();
+      return data;
+    }, 'Liste officielle importée.');
+  }
+
+  async function createAttendance() {
+    return run(async () => {
+      const mid = $('attModule').value;
+      const file = $('attPhoto').files[0];
+      if (!mid || !file) throw new Error('Sélectionnez un module et une photo de groupe.');
+      const fd = new FormData();
+      fd.append('module_id', mid);
+      fd.append('session_date', $('attDate').value || today());
+      if ($('attOl').value) fd.append('official_list_id', $('attOl').value);
+      fd.append('photo', file);
+      const data = await api(ATT + '/sessions', { method: 'POST', body: fd });
+      output('attOut', data);
+      await loadSessions();
+      $('resultSession').value = data.session_id;
+      go('results');
+      watchSession(data.session_id);
+      return data;
+    }, 'Session créée — analyse en cours…');
+  }
+
+  function watchSession(id) {
+    if (pollTimer) clearInterval(pollTimer);
+    let tries = 0;
+    toast('Suivi automatique de la session lancé.', 'info');
+    pollTimer = setInterval(async () => {
+      tries++;
+      try {
+        const session = await api(ATT + `/sessions/${encodeURIComponent(id)}`);
+        renderSession(session);
+        if (session.status === 'COMPLETED') {
+          clearInterval(pollTimer); pollTimer = null;
+          await loadRecords(); await loadSessions();
+          toast('Analyse terminée : liste P/A disponible.', 'success');
+        } else if (session.status === 'FAILED') {
+          clearInterval(pollTimer); pollTimer = null;
+          toast('Le traitement a échoué. Consultez les logs.', 'error');
+        } else if (tries >= 40) {
+          clearInterval(pollTimer); pollTimer = null;
+          toast('Traitement toujours en cours : actualisez plus tard.', 'info');
+        }
+      } catch (err) {
+        clearInterval(pollTimer); pollTimer = null;
+        toast('Suivi interrompu : ' + err.message, 'error');
+      }
+    }, 2500);
+  }
+
+  function renderSession(s) {
+    $('sessionDetails').innerHTML = `
+      <div class="detail-box"><span>Statut</span><strong><span class="pill-status ${esc(s.status)}">${esc(s.status)}</span></strong></div>
+      <div class="detail-box"><span>Module</span><strong>${esc(s.module_code || shortId(s.module_id))}</strong></div>
+      <div class="detail-box"><span>Date séance</span><strong>${esc(s.session_date)}</strong></div>
+      <div class="detail-box"><span>Identifiant</span><strong><code>${esc(shortId(s.id))}</code></strong></div>`;
+  }
+
+  async function loadSession() {
+    const id = $('resultSession').value;
+    if (!id) { toast('Sélectionnez une séance.', 'info'); return; }
+    return run(async () => {
+      const data = await api(ATT + `/sessions/${encodeURIComponent(id)}`);
+      renderSession(data); output('resOut', data);
+      return data;
+    }, null);
+  }
+
+  async function loadRecords() {
+    const id = $('resultSession').value;
+    if (!id) { toast('Sélectionnez une séance.', 'info'); return; }
+    return run(async () => {
+      const rows = await api(ATT + `/sessions/${encodeURIComponent(id)}/records`);
+      const p = rows.filter((r) => r.status === 'P').length;
+      const a = rows.filter((r) => r.status === 'A').length;
+      $('recordsSummary').textContent = `${p} présent(s) · ${a} absent(s)`;
+      $('recordsSubtitle').innerHTML = `Statut <b>P</b> : présent · <b>A</b> : absent — séance <code>${esc(shortId(id))}</code>`;
+      $('recordsTable').innerHTML = rows.length ? `<table><thead><tr><th>Matricule</th><th>Nom</th><th>Prénom</th><th>Statut</th><th>Confiance</th><th>Source</th></tr></thead><tbody>` +
+        rows.map((r) => `<tr>
+          <td><b>${esc(r.student_number)}</b></td><td>${esc(r.last_name)}</td><td>${esc(r.first_name)}</td>
+          <td><span class="pill-status ${esc(r.status)}">${esc(r.status)}</span></td>
+          <td class="muted">${r.confidence != null ? Number(r.confidence).toFixed(3) : '—'}</td>
+          <td class="muted">${esc(r.source || '—')}</td></tr>`).join('') +
+        '</tbody></table>' : '<div class="empty">Aucune présence enregistrée pour cette séance (le traitement est peut-être encore en cours).</div>';
+      return rows;
+    }, null);
+  }
+
+  async function exportCsv() {
+    const id = $('resultSession').value;
+    if (!id) { toast('Sélectionnez une séance.', 'info'); return; }
+    return run(async () => {
+      const res = await fetch(ATT + `/sessions/${encodeURIComponent(id)}/export.csv`, { headers: { 'Authorization': 'Bearer ' + token } });
+      if (!res.ok) throw new Error('Export impossible (HTTP ' + res.status + ').');
+      const blob = await res.blob();
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `presence_${id}.csv`;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+      return true;
+    }, 'Feuille CSV téléchargée.');
+  }
+
+  /* ---------------- Démarrage ---------------- */
+  $('olDate').value = today();
+  $('attDate').value = today();
+  applyUser();
+  if (token) {
+    (async () => {
+      try {
+        const me = await api(AUTH + '/auth/me');
+        user = {
+          name: me.name || me.email || 'Professeur',
+          role: me.role || 'teacher',
+          email: me.email || ''
+        };
+        localStorage.setItem('user', JSON.stringify(user));
+        applyUser();
+        $('loginOverlay').classList.add('hidden');
+        await refreshAll();
+      } catch (err) {
+        forceLogout();
+      }
+    })();
+  } else {
+    showLogin();
+  }
 </script>
 </body>
 </html>
