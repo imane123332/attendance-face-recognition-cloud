@@ -3,8 +3,9 @@ from datetime import datetime
 from fastapi import FastAPI, Depends, HTTPException, UploadFile, File, Form
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
+from pydantic import BaseModel, Field
 from sqlalchemy import text
-from .config import settings
+from .config import settings, cors_origin_list, check_production_settings
 from .observability import setup_observability, current_session_id
 from prometheus_client import Counter, Histogram
 from .db import get_db
@@ -12,6 +13,7 @@ from .security import get_current_user, require_role
 from .storage import storage
 from .kafka_utils import publish_event, make_consumer, consume_forever
 import threading, json
+from .retention import purge_expired_photos, start_retention_worker
 
 logger = logging.getLogger(__name__)
 app = FastAPI(title="Attendance Service", version="1.0.0")
@@ -24,7 +26,15 @@ PIPELINE = Histogram("attendance_pipeline_duration_seconds", "Photo upload -> fi
 PHOTO_BYTES = Histogram("attendance_photo_size_bytes", "Size of uploaded group photos",
                         buckets=(1e5, 5e5, 1e6, 2e6, 5e6, 1e7, 2e7))
 
-app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_credentials=True, allow_methods=["*"], allow_headers=["*"])
+MANUAL_CORRECTIONS = Counter("attendance_manual_corrections_total", "Statuts P/A corriges a la main", ["status"])
+
+
+class RecordCorrection(BaseModel):
+    status: str = Field(pattern="^[PA]$")
+    reason: str | None = Field(default=None, max_length=500)
+
+check_production_settings()
+app.add_middleware(CORSMiddleware, allow_origins=cors_origin_list(), allow_credentials=False, allow_methods=["*"], allow_headers=["*"])
 
 @app.get("/health")
 def health():
@@ -85,7 +95,7 @@ async def create_session(
     return {"session_id": session_id, "photo_object_id": photo_id, "status": "PROCESSING", "object_key": key}
 
 @app.get("/sessions")
-def list_sessions(module_id: str = None, db=Depends(get_db), user=Depends(get_current_user)):
+def list_sessions(module_id: str = None, db=Depends(get_db), user=Depends(require_role("admin","teacher"))):
     if module_id:
         rows = db.execute(text("""
             SELECT id::text, module_id::text, session_date, status, official_list_id::text, created_at, completed_at
@@ -99,7 +109,7 @@ def list_sessions(module_id: str = None, db=Depends(get_db), user=Depends(get_cu
     return [dict(r) for r in rows]
 
 @app.get("/sessions/{session_id}")
-def get_session(session_id: str, db=Depends(get_db), user=Depends(get_current_user)):
+def get_session(session_id: str, db=Depends(get_db), user=Depends(require_role("admin","teacher"))):
     row = db.execute(text("""
         SELECT s.id::text, s.module_id::text, s.session_date, s.status, s.official_list_id::text, s.created_at, s.completed_at,
                m.code as module_code, m.name as module_name
@@ -110,7 +120,7 @@ def get_session(session_id: str, db=Depends(get_db), user=Depends(get_current_us
     return dict(row)
 
 @app.get("/sessions/{session_id}/records")
-def get_records(session_id: str, db=Depends(get_db), user=Depends(get_current_user)):
+def get_records(session_id: str, db=Depends(get_db), user=Depends(require_role("admin","teacher"))):
     rows = db.execute(text("""
         SELECT ar.id::text, ar.student_id::text, st.student_number, st.first_name, st.last_name,
                ar.status, ar.source, ar.confidence, ar.decided_at
@@ -121,23 +131,65 @@ def get_records(session_id: str, db=Depends(get_db), user=Depends(get_current_us
     return [dict(r) for r in rows]
 
 @app.get("/sessions/{session_id}/export.csv")
-def export_csv(session_id: str, db=Depends(get_db), user=Depends(get_current_user)):
+def export_csv(session_id: str, db=Depends(get_db), user=Depends(require_role("admin","teacher"))):
     rows = db.execute(text("""
-        SELECT st.student_number, st.first_name, st.last_name, ar.status, ar.confidence
+        SELECT st.student_number, st.first_name, st.last_name, ar.status, ar.confidence, ar.source
         FROM attendance_records ar
         JOIN students st ON st.id=ar.student_id
         WHERE ar.session_id=:s ORDER BY st.last_name
     """), {"s":session_id}).mappings().all()
     output = io.StringIO()
     writer = csv.writer(output)
-    writer.writerow(["student_number","first_name","last_name","status","confidence"])
+    writer.writerow(["student_number","first_name","last_name","status","confidence","source"])
     for r in rows:
-        writer.writerow([r["student_number"], r["first_name"], r["last_name"], r["status"], r["confidence"]])
+        writer.writerow([r["student_number"], r["first_name"], r["last_name"], r["status"], r["confidence"], r["source"]])
     output.seek(0)
     return StreamingResponse(iter([output.getvalue()]), media_type="text/csv",
                              headers={"Content-Disposition": f"attachment; filename=attendance_{session_id}.csv"})
 
 # --- Consume recognition results from Kafka and produce final P/A list ---
+@app.patch("/sessions/{session_id}/records/{student_id}")
+def correct_record(session_id: str, student_id: str, body: RecordCorrection, db=Depends(get_db),
+                   user=Depends(require_role("admin","teacher"))):
+    """Correction manuelle P/A par l'enseignant (visage cache, photo floue...). Le statut passe en
+    source MANUAL : un nouveau passage de la reconnaissance ne l'ecrase plus. Chaque correction est auditee."""
+    sess = db.execute(text("""
+        SELECT s.status, m.teacher_id::text AS teacher_id
+        FROM attendance_sessions s JOIN modules m ON m.id = s.module_id WHERE s.id = CAST(:s AS uuid)
+    """), {"s": session_id}).mappings().fetchone()
+    if not sess:
+        raise HTTPException(404, "Session not found")
+    if user.get("role") != "admin" and sess["teacher_id"] not in (None, user.get("sub")):
+        raise HTTPException(403, "Only the module's teacher can correct this session")
+    old = db.execute(text("""
+        SELECT status, source FROM attendance_records
+        WHERE session_id = CAST(:s AS uuid) AND student_id = CAST(:st AS uuid)
+    """), {"s": session_id, "st": student_id}).mappings().fetchone()
+    if not old:
+        raise HTTPException(404, "Student is not on this attendance sheet")
+    db.execute(text("""
+        UPDATE attendance_records SET status = :st, source = 'MANUAL', decided_at = NOW()
+        WHERE session_id = CAST(:s AS uuid) AND student_id = CAST(:stu AS uuid)
+    """), {"st": body.status, "s": session_id, "stu": student_id})
+    db.execute(text("""
+        INSERT INTO audit_logs (actor_user_id, action, entity_type, entity_id, details)
+        VALUES (CAST(:a AS uuid), 'MANUAL_ATTENDANCE_CORRECTION', 'attendance_session', CAST(:e AS uuid), CAST(:d AS jsonb))
+    """), {"a": user.get("sub"), "e": session_id, "d": json.dumps({
+        "student_id": student_id, "from": old["status"], "to": body.status,
+        "previous_source": old["source"], "reason": body.reason})})
+    db.commit()
+    MANUAL_CORRECTIONS.labels(body.status).inc()
+    return {"session_id": session_id, "student_id": student_id, "status": body.status, "source": "MANUAL"}
+
+@app.post("/admin/retention/purge")
+def run_retention_purge(older_than_days: int | None = None, db=Depends(get_db), user=Depends(require_role("admin"))):
+    """Lance la purge RGPD des photos de seance tout de suite (sinon elle tourne toutes les heures).
+    older_than_days=0 permet de la montrer en demo."""
+    days = settings.photo_retention_days if older_than_days is None else older_than_days
+    if days < 0:
+        raise HTTPException(400, "older_than_days must be >= 0")
+    return purge_expired_photos(db, days, actor=user.get("sub"))
+
 def _handle_face_recognized(payload: dict):
     from .db import SessionLocal
     db = SessionLocal()
@@ -176,6 +228,7 @@ def _handle_face_recognized(payload: dict):
                 INSERT INTO attendance_records (id, session_id, student_id, status, source, confidence)
                 VALUES (:id,:sess,:stu,:st,'AUTO',:c)
                 ON CONFLICT (session_id, student_id) DO UPDATE SET status=EXCLUDED.status, confidence=EXCLUDED.confidence, decided_at=NOW()
+                WHERE attendance_records.source <> 'MANUAL'
             """), {"id":str(uuid.uuid4()),"sess":session_id,"stu":sid,"st":status,"c":conf})
 
         # Also store recognition rows (including unmatched) for audit
@@ -212,3 +265,4 @@ def _consumer_loop():
 def start_consumer():
     t = threading.Thread(target=_consumer_loop, daemon=True)
     t.start()
+    start_retention_worker()

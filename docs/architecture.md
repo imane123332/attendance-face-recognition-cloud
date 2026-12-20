@@ -172,5 +172,6 @@ Principe clé : **les images ne sont jamais stockées en BLOB dans PostgreSQL**.
 - TLS en transit (Ingress), chiffrement au repos (Swift SSE / disque).
 - Données biométriques = données sensibles : consentement (`consent_biometric`), finalité limitée, minimisation.
 - Droit à l'effacement : suppression références Swift + métadonnées/embeddings DB.
-- Audit log des actions sensibles.
+- Audit log des actions sensibles ; purge automatique des photos de séance (rétention).
+- Détails et matrice des rôles : [securite-rgpd.md](securite-rgpd.md).
 - Secrets via Kubernetes Secrets / variables d'environnement, jamais dans le code.

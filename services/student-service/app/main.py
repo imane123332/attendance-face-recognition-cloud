@@ -4,12 +4,13 @@ from fastapi import FastAPI, Depends, HTTPException, UploadFile, File, Form
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from sqlalchemy import text
-from .config import settings
+from .config import settings, cors_origin_list, check_production_settings
 from .observability import setup_observability
 from prometheus_client import Counter
 from .db import get_db
 from .security import get_current_user, require_role
 from .storage import storage
+from . import rgpd
 
 app = FastAPI(title="Student Service", version="1.0.0")
 setup_observability(app, "student-service", log_level=settings.log_level)
@@ -17,7 +18,8 @@ REF_PHOTOS = Counter("reference_photos_uploaded_total", "Reference photos stored
 OFFICIAL_LISTS = Counter("official_lists_imported_total", "Official lists imported")
 OFFICIAL_MISSING = Counter("official_list_unknown_students_total", "Student numbers of an official list not found in the database")
 
-app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_credentials=True, allow_methods=["*"], allow_headers=["*"])
+check_production_settings()
+app.add_middleware(CORSMiddleware, allow_origins=cors_origin_list(), allow_credentials=False, allow_methods=["*"], allow_headers=["*"])
 
 class StudentIn(BaseModel):
     student_number: str
@@ -25,6 +27,9 @@ class StudentIn(BaseModel):
     last_name: str
     email: str | None = None
     consent_biometric: bool = False
+
+class ConsentIn(BaseModel):
+    consent_biometric: bool
 
 class ModuleIn(BaseModel):
     code: str
@@ -53,12 +58,12 @@ def create_student(body: StudentIn, db=Depends(get_db), user=Depends(require_rol
     return {"id": sid, **body.model_dump()}
 
 @app.get("/students")
-def list_students(db=Depends(get_db), user=Depends(get_current_user)):
+def list_students(db=Depends(get_db), user=Depends(require_role("admin","teacher"))):
     rows = db.execute(text("SELECT id::text, student_number, first_name, last_name, email, consent_biometric FROM students ORDER BY last_name")).mappings().all()
     return [dict(r) for r in rows]
 
 @app.get("/students/{student_id}")
-def get_student(student_id: str, db=Depends(get_db), user=Depends(get_current_user)):
+def get_student(student_id: str, db=Depends(get_db), user=Depends(require_role("admin","teacher"))):
     row = db.execute(text("SELECT id::text, student_number, first_name, last_name, email, consent_biometric FROM students WHERE id=:id"), {"id":student_id}).mappings().fetchone()
     if not row: raise HTTPException(404, "Student not found")
     return dict(row)
@@ -66,8 +71,11 @@ def get_student(student_id: str, db=Depends(get_db), user=Depends(get_current_us
 # --- Reference photo upload (stored in Swift/local, metadata in PG) ---
 @app.post("/students/{student_id}/reference-photo")
 async def upload_reference_photo(student_id: str, file: UploadFile = File(...), db=Depends(get_db), user=Depends(require_role("admin","teacher"))):
-    student = db.execute(text("SELECT id FROM students WHERE id=:id"), {"id":student_id}).fetchone()
+    student = db.execute(text("SELECT id, consent_biometric FROM students WHERE id=:id"), {"id":student_id}).fetchone()
     if not student: raise HTTPException(404, "Student not found")
+    if not student[1]:
+        # RGPD art. 9 : pas de donnee biometrique sans consentement explicite
+        raise HTTPException(409, "Biometric consent required before storing a reference photo")
     data = await file.read()
     key = f"{student_id}/{uuid.uuid4()}_{file.filename or 'ref.jpg'}"
     storage.ensure_container(settings.swift_container_references)
@@ -84,11 +92,77 @@ async def upload_reference_photo(student_id: str, file: UploadFile = File(...), 
     return {"id": photo_id, "student_id": student_id, "object_key": key, "container": meta["container"]}
 
 @app.get("/students/{student_id}/reference-photos")
-def list_reference_photos(student_id: str, db=Depends(get_db), user=Depends(get_current_user)):
+def list_reference_photos(student_id: str, db=Depends(get_db), user=Depends(require_role("admin","teacher"))):
     rows = db.execute(text("""
         SELECT id::text, swift_container, swift_object_key, content_type, size_bytes, is_active, created_at
         FROM reference_photos WHERE student_id=:id ORDER BY created_at DESC
     """), {"id":student_id}).mappings().all()
+    return [dict(r) for r in rows]
+
+# --- RGPD : consentement, droit d'acces, droit a l'effacement ---
+@app.put("/students/{student_id}/consent")
+def set_consent(student_id: str, body: ConsentIn, db=Depends(get_db), user=Depends(require_role("admin","teacher"))):
+    """Donner ou retirer le consentement biometrique. Le retrait efface immediatement
+    les photos de reference (Swift) et les vecteurs (PostgreSQL)."""
+    rgpd.get_student_or_404(db, student_id)
+    deleted = 0
+    if not body.consent_biometric:
+        deleted = rgpd.erase_biometric_data(db, student_id)
+    db.execute(text("UPDATE students SET consent_biometric=:c, consent_at=:ca WHERE id=CAST(:id AS uuid)"),
+               {"c": body.consent_biometric, "ca": datetime.utcnow() if body.consent_biometric else None, "id": student_id})
+    rgpd.audit(db, user.get("sub"), "CONSENT_GIVEN" if body.consent_biometric else "CONSENT_WITHDRAWN",
+               "student", student_id, {"reference_photos_deleted": deleted})
+    db.commit()
+    if not body.consent_biometric:
+        rgpd.ERASURES.labels("consent_withdrawn").inc()
+    return {"student_id": student_id, "consent_biometric": body.consent_biometric, "reference_photos_deleted": deleted}
+
+@app.get("/students/{student_id}/data-export")
+def export_student_data(student_id: str, db=Depends(get_db), user=Depends(require_role("admin"))):
+    """Droit d'acces et portabilite (art. 15 et 20) : toutes les donnees de l'etudiant en JSON."""
+    data = rgpd.export_student_data(db, student_id)
+    rgpd.audit(db, user.get("sub"), "DATA_EXPORT", "student", student_id, {})
+    db.commit()
+    return data
+
+@app.delete("/students/{student_id}/biometric-data")
+def delete_biometric_data(student_id: str, db=Depends(get_db), user=Depends(require_role("admin"))):
+    """Effacement des seules donnees biometriques (photos Swift + vecteurs) ; l'etudiant reste inscrit."""
+    rgpd.get_student_or_404(db, student_id)
+    deleted = rgpd.erase_biometric_data(db, student_id)
+    db.execute(text("UPDATE students SET consent_biometric=false, consent_at=NULL WHERE id=CAST(:id AS uuid)"), {"id": student_id})
+    rgpd.audit(db, user.get("sub"), "ERASE_BIOMETRIC_DATA", "student", student_id, {"reference_photos_deleted": deleted})
+    db.commit()
+    rgpd.ERASURES.labels("biometric").inc()
+    return {"student_id": student_id, "reference_photos_deleted": deleted}
+
+@app.delete("/students/{student_id}")
+def delete_student(student_id: str, db=Depends(get_db), user=Depends(require_role("admin"))):
+    """Droit a l'effacement (art. 17) : photos Swift, vecteurs, inscriptions, presences et fiche etudiant.
+    Le journal d'audit ne garde que l'identifiant technique, sans nom ni e-mail."""
+    rgpd.get_student_or_404(db, student_id)
+    deleted = rgpd.erase_biometric_data(db, student_id)
+    counts = db.execute(text("""
+        SELECT (SELECT COUNT(*) FROM attendance_records WHERE student_id=CAST(:id AS uuid)) AS attendance_records,
+               (SELECT COUNT(*) FROM enrollments WHERE student_id=CAST(:id AS uuid)) AS enrollments
+    """), {"id": student_id}).mappings().fetchone()
+    # ON DELETE CASCADE : enrollments, official_list_items, attendance_records ; recognition_results -> NULL
+    db.execute(text("DELETE FROM students WHERE id=CAST(:id AS uuid)"), {"id": student_id})
+    details = {"reference_photos_deleted": deleted, **{k: int(v) for k, v in counts.items()}}
+    rgpd.audit(db, user.get("sub"), "ERASE_STUDENT", "student", student_id, details)
+    db.commit()
+    rgpd.ERASURES.labels("student").inc()
+    return {"student_id": student_id, "deleted": True, **details}
+
+@app.get("/audit-logs")
+def list_audit_logs(limit: int = 100, action: str | None = None, db=Depends(get_db), user=Depends(require_role("admin"))):
+    """Journal d'audit (qui a fait quoi, quand) - reserve aux administrateurs."""
+    limit = max(1, min(limit, 1000))
+    rows = db.execute(text("""
+        SELECT id::text, actor_user_id::text, action, entity_type, entity_id::text, details, created_at
+        FROM audit_logs WHERE (CAST(:a AS text) IS NULL OR action = :a)
+        ORDER BY created_at DESC LIMIT :l
+    """), {"a": action, "l": limit}).mappings().all()
     return [dict(r) for r in rows]
 
 # --- Modules ---

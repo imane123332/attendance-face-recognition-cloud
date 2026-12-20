@@ -116,7 +116,12 @@ ls -R ./data/storage  # (dans le volume docker)
 - Ne charger que des photos d'étudiants ayant donné leur **consentement**.
 - Les photos sont stockées dans Swift (conteneur privé), pas en DB.
 - Les embeddings sont des données biométriques dérivées : accès restreint, finalité présence.
-- Pour exercer le droit à l'effacement : supprimer les `reference_photos` (DB) et les objets Swift associés, puis supprimer/anonimiser les résultats si requis.
+- L'application refuse une photo de référence sans consentement (HTTP 409).
+- Carte **8** : corriger un statut P/A à la main (source `MANUAL`, action journalisée).
+- Carte **9** (compte admin) : export des données (droit d'accès), retrait du consentement,
+  suppression de l'étudiant (droit à l'effacement : objets Swift + base), purge des photos de séance.
+- Les photos de groupe sont supprimées automatiquement après `PHOTO_RETENTION_DAYS` jours (30 par défaut).
+- Détails, matrice des rôles et correspondance avec Keystone : [securite-rgpd.md](securite-rgpd.md).
 
 ## 8. Dépannage
 

@@ -111,9 +111,10 @@ Topics :
   - consentement explicite (`consent_biometric`, `consent_at`);
   - finalité limitée (présence au cours);
   - minimisation (embeddings nécessaires au matching, pas de conservation inutile);
-  - rétention configurable (politique de purge des photos/embeddings);
-  - droit d'accès/suppression (suppression objet Swift + lignes DB + embedding);
-  - audit (`audit_logs`).
+  - rétention appliquée par le code (photos de séance purgées de Swift après `PHOTO_RETENTION_DAYS`);
+  - droit d'accès (`GET /students/{id}/data-export`) et à l'effacement (`DELETE /students/{id}` : objet Swift + lignes DB + embedding);
+  - correction manuelle P/A tracée, audit (`audit_logs`) sans donnée personnelle.
+  - Détails : `docs/securite-rgpd.md`.
 - **Réseau** : Security Groups Neutron (SSH/HTTP/HTTPS uniquement), réseau privé.
 - **Moindre privilège** : comptes de service distincts, RBAC K8s.
 

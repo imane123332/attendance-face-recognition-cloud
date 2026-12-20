@@ -1,7 +1,7 @@
 import logging, threading, json
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from .config import settings
+from .config import settings, cors_origin_list, check_production_settings
 from .observability import setup_observability
 from prometheus_client import Counter
 from .kafka_utils import make_consumer, consume_forever
@@ -11,7 +11,8 @@ app = FastAPI(title="Notification Service", version="1.0.0")
 setup_observability(app, "notification-service", log_level=settings.log_level)
 NOTIFICATIONS = Counter("notifications_sent_total", "Notifications sent", ["channel", "result"])
 
-app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_credentials=True, allow_methods=["*"], allow_headers=["*"])
+check_production_settings()
+app.add_middleware(CORSMiddleware, allow_origins=cors_origin_list(), allow_credentials=False, allow_methods=["*"], allow_headers=["*"])
 
 def send_notification(payload: dict):
     """Demo notification: log + optional webhook/email.

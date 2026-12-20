@@ -107,7 +107,7 @@ Résumé :
 - IAM : Keystone (auth centrale), rôles `admin`/`teacher`/`student`.
 - Secrets : Kubernetes Secrets / variables d'env injectées, jamais en dur.
 - Chiffrement en transit : TLS (Ingress) ; en repos : Swift server-side encryption + chiffrement disque volumes.
-- RGPD : consentement, finalité limitée, rétention configurable, droit à l'effacement (suppression Swift + DB), journalisation d'audit.
+- RGPD : consentement exigé, droit d'accès (export JSON), droit à l'effacement (suppression Swift + DB), purge automatique des photos de séance, correction manuelle P/A tracée, journal d'audit. Voir [docs/securite-rgpd.md](docs/securite-rgpd.md).
 - Données biométriques : embeddings/ références traités comme données sensibles, accès restreint par rôle.
 
 ## Livrables

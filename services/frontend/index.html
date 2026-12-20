@@ -10,7 +10,10 @@
     header h1 { margin:0; font-size:20px; }
     .container { max-width: 1100px; margin: 24px auto; padding: 0 16px; }
     .grid { display:grid; grid-template-columns: repeat(auto-fit,minmax(320px,1fr)); gap:16px; }
-    .card { background:#fff; border-radius:8px; padding:16px; box-shadow:0 1px 4px rgba(0,0,0,.08); }
+    .card { background:#fff; border-radius:8px; padding:16px; box-shadow:0 1px 4px rgba(0,0,0,.08); min-width:0; }
+    #recordsTable { overflow-x:auto; }
+    .wide { grid-column: 1 / -1; }
+    #recordsTable button { width:auto; padding:2px 8px; margin:0; }
     h2 { margin-top:0; font-size:16px; color:#1f4b99; }
     label { display:block; margin:8px 0 4px; font-size:13px; }
     input, select, button { width:100%; padding:8px; box-sizing:border-box; margin-bottom:8px; }
@@ -99,7 +102,7 @@
       <pre id="attOut"></pre>
     </div>
 
-    <div class="card">
+    <div class="card wide">
       <h2>8) Consulter résultat / export</h2>
       <label>Session ID</label><input id="resSession" placeholder="uuid session" />
       <div class="row">
@@ -109,6 +112,18 @@
       <button onclick="exportCsv()" style="background:#0a7a2f">Exporter CSV (P/A)</button>
       <pre id="resOut"></pre>
       <div id="recordsTable"></div>
+      <div class="small">Correction manuelle : cliquer sur P ou A. Le statut passe en source MANUAL et l'action est journalisée.</div>
+    </div>
+
+    <div class="card">
+      <h2>9) RGPD (admin)</h2>
+      <label>Student ID (UUID)</label><input id="rgpdStu" placeholder="uuid étudiant" />
+      <button onclick="rgpdExport()">Exporter ses données (droit d'accès)</button>
+      <button onclick="rgpdWithdraw()" style="background:#8a5a00">Retirer le consentement biométrique</button>
+      <button onclick="rgpdDelete()" style="background:#c0392b">Supprimer l'étudiant (droit à l'effacement)</button>
+      <button onclick="rgpdPurge()" style="background:#555">Lancer la purge des photos de séance</button>
+      <div class="small">Le retrait du consentement et l'effacement suppriment les photos dans Swift et les vecteurs en base.</div>
+      <pre id="rgpdOut"></pre>
     </div>
   </div>
 
@@ -178,10 +193,39 @@ async function loadRecords(){
   const txt = await show(res,'resOut');
   try{
     const rows=JSON.parse(txt);
-    let html='<table><tr><th>Matricule</th><th>Nom</th><th>Prénom</th><th>Statut</th><th>Confiance</th></tr>';
-    for(const r of rows){ html+=`<tr><td>${r.student_number}</td><td>${r.last_name}</td><td>${r.first_name}</td><td class="${r.status}">${r.status}</td><td>${r.confidence??''}</td></tr>`; }
+    let html='<table><tr><th>Matricule</th><th>Nom</th><th>Prénom</th><th>Statut</th><th>Confiance</th><th>Source</th><th>Corriger</th></tr>';
+    for(const r of rows){ html+=`<tr><td>${esc(r.student_number)}</td><td>${esc(r.last_name)}</td><td>${esc(r.first_name)}</td><td class="${r.status}">${r.status}</td><td>${r.confidence??''}</td><td>${r.source}</td>`+
+      `<td><button onclick="correct('${r.student_id}','P')">P</button> <button style="background:#c0392b" onclick="correct('${r.student_id}','A')">A</button></td></tr>`; }
     html+='</table>'; recordsTable.innerHTML=html;
   }catch(e){ recordsTable.innerHTML=''; }
+}
+function esc(v){ return String(v??'').replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+async function correct(studentId, status){
+  const reason = prompt('Motif de la correction (optionnel) :') || null;
+  const res=await fetch(ATT+`/sessions/${encodeURIComponent(resSession.value)}/records/${encodeURIComponent(studentId)}`,
+    {method:'PATCH',headers:authHeaders(),body:JSON.stringify({status, reason})});
+  log(res.ok ? `Correction enregistrée : ${status}` : 'Correction refusée : HTTP '+res.status);
+  loadRecords();
+}
+async function rgpdExport(){
+  const res=await fetch(STUDENT+`/students/${encodeURIComponent(rgpdStu.value)}/data-export`,{headers:authHeaders(false)});
+  await show(res,'rgpdOut');
+}
+async function rgpdWithdraw(){
+  if(!confirm('Retirer le consentement ? Les photos de référence et les vecteurs seront supprimés.')) return;
+  const res=await fetch(STUDENT+`/students/${encodeURIComponent(rgpdStu.value)}/consent`,{method:'PUT',headers:authHeaders(),body:JSON.stringify({consent_biometric:false})});
+  await show(res,'rgpdOut');
+}
+async function rgpdDelete(){
+  if(!confirm("Supprimer définitivement l'étudiant et toutes ses données ?")) return;
+  const res=await fetch(STUDENT+`/students/${encodeURIComponent(rgpdStu.value)}`,{method:'DELETE',headers:authHeaders(false)});
+  await show(res,'rgpdOut');
+}
+async function rgpdPurge(){
+  const days = prompt('Supprimer les photos des séances terminées depuis plus de combien de jours ?', '30');
+  if(days===null) return;
+  const res=await fetch(ATT+`/admin/retention/purge?older_than_days=${encodeURIComponent(days)}`,{method:'POST',headers:authHeaders(false)});
+  await show(res,'rgpdOut');
 }
 async function exportCsv(){
   // fetch avec le token (window.open n'envoie pas l'en-tete Authorization -> 401)

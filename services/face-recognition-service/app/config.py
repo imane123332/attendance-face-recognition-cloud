@@ -50,6 +50,18 @@ class Settings(BaseSettings):
     smtp_port: int = 1025
     smtp_from: str = "noreply@attendance.local"
 
+    # --- Securite / RGPD ---
+    app_env: str = "dev"                    # dev | production (production refuse les secrets par defaut)
+    cors_origins: str = "*"                 # liste separee par des virgules, ex. https://attendance.example.org
+    allow_demo_accounts: bool = True        # comptes admin@demo.local / teacher@demo.local (desactiver en prod)
+    login_max_failures: int = 5             # verrouillage apres N echecs ...
+    login_lockout_seconds: int = 900        # ... pendant 15 min
+    keystone_project_name: str = "attendance"
+    # role Keystone -> role applicatif (le plus fort l'emporte : admin > teacher > student)
+    keystone_role_map: str = "attendance_admin:admin,admin:admin,teacher:teacher,member:student"
+    photo_retention_days: int = 30          # photos de seance supprimees de Swift apres N jours (0 = jamais)
+    retention_check_interval_seconds: int = 3600
+
     log_level: str = "INFO"
 
     class Config:
@@ -57,3 +69,15 @@ class Settings(BaseSettings):
         extra = "ignore"
 
 settings = Settings()
+
+DEFAULT_JWT_SECRET = "change-me-in-prod"
+
+
+def cors_origin_list() -> list[str]:
+    return [o.strip() for o in settings.cors_origins.split(",") if o.strip()] or ["*"]
+
+
+def check_production_settings() -> None:
+    """En production, refuser de demarrer avec le secret JWT par defaut."""
+    if settings.app_env.lower() == "production" and settings.jwt_secret == DEFAULT_JWT_SECRET:
+        raise RuntimeError("JWT_SECRET must be changed when APP_ENV=production")

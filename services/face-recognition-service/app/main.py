@@ -3,7 +3,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 import numpy as np
-from .config import settings
+from .config import settings, cors_origin_list, check_production_settings
 from .observability import setup_observability, span
 from prometheus_client import Counter, Gauge, Histogram
 from .db import SessionLocal
@@ -22,7 +22,8 @@ FACES_UNMATCHED = Counter("faces_unmatched_total", "Detected faces not matched t
 SESSIONS_FAILED = Counter("face_sessions_failed_total", "Attendance sessions marked FAILED by the recognition service")
 ENGINE_LOADED = Gauge("face_engine_loaded", "1 when the face recognition models are loaded")
 
-app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_credentials=True, allow_methods=["*"], allow_headers=["*"])
+check_production_settings()
+app.add_middleware(CORSMiddleware, allow_origins=cors_origin_list(), allow_credentials=False, allow_methods=["*"], allow_headers=["*"])
 
 def cosine_distance(a, b):
     a = np.array(a, dtype=float)
@@ -54,7 +55,7 @@ def load_reference_embeddings(db, module_id: str):
         FROM enrollments e
         JOIN students s ON s.id=e.student_id
         JOIN reference_photos rp ON rp.student_id=s.id AND rp.is_active=true
-        WHERE e.module_id=:m
+        WHERE e.module_id=:m AND s.consent_biometric = true  -- RGPD : jamais de matching sans consentement
     """), {"m": module_id}).mappings().all()
 
     refs = []

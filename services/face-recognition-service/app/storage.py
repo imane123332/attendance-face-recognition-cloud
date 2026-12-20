@@ -49,8 +49,13 @@ class StorageClient:
             if p.exists():
                 p.unlink()
             return
+        from swiftclient.exceptions import ClientException
         conn = self._swift_conn()
-        conn.delete_object(container, key)
+        try:
+            conn.delete_object(container, key)
+        except ClientException as e:
+            if e.http_status != 404:  # deja supprime (ex. X-Delete-After) : rien a faire
+                raise
 
     def _swift_conn(self):
         from swiftclient import Connection
