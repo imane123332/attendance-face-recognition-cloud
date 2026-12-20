@@ -18,4 +18,8 @@ build/
 *.egg-info/
 secrets.yaml
 infra/k8s/secret.yaml
+deployment-info-private.md
+demo-data/photos/
+demo-data/faces/
+demo-data/raw/
 scripts/_write_*.py
