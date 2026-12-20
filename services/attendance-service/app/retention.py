@@ -15,7 +15,7 @@ from prometheus_client import Counter
 from sqlalchemy import text
 
 from .config import settings
-from .storage import storage
+from .storage import storage, resolve_retention_days
 
 logger = logging.getLogger(__name__)
 
@@ -23,6 +23,12 @@ PURGED = Counter("retention_photos_purged_total", "Photos de seance supprimees p
 PURGE_ERRORS = Counter("retention_purge_errors_total", "Photos de seance que la purge n'a pas pu supprimer")
 
 BATCH_SIZE = 200
+DEFAULT_PHOTO_RETENTION_DAYS = 30
+
+
+def photo_retention_days() -> int:
+    return resolve_retention_days(settings.photo_retention_days, settings.swift_container_photos,
+                                  DEFAULT_PHOTO_RETENTION_DAYS)
 
 
 def purge_expired_photos(db, older_than_days: int, actor: str | None = None) -> dict:
@@ -65,7 +71,9 @@ def _loop():
     while True:
         db = SessionLocal()
         try:
-            purge_expired_photos(db, settings.photo_retention_days)
+            days = photo_retention_days()
+            if days > 0:
+                purge_expired_photos(db, days)
         except Exception:
             logger.exception("Retention: echec de la purge")
             db.rollback()
@@ -75,7 +83,4 @@ def _loop():
 
 
 def start_retention_worker():
-    if settings.photo_retention_days <= 0:
-        logger.info("Retention des photos desactivee (PHOTO_RETENTION_DAYS=0)")
-        return
     threading.Thread(target=_loop, daemon=True, name="photo-retention").start()

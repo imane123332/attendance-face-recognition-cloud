@@ -1,0 +1,70 @@
+# Stockage objet OpenStack Swift REEL en local (Swift All-In-One), sans DevStack.
+# Les photos vont dans Swift au lieu du disque local, avec la meme politique de retention que Terraform.
+#
+#   docker compose -f docker-compose.yml -f docker-compose.swift.yml up -d
+#
+# Verifier les objets (X-Delete-At, metadonnees) :
+#   docker compose -f docker-compose.yml -f docker-compose.swift.yml run --rm swift-init list
+#
+# Sur DevStack, ce fichier n'est pas utilise : STORAGE_BACKEND=swift + Keystone v3 (voir .env.example).
+x-swift-env: &swift-env
+  STORAGE_BACKEND: swift
+  OS_AUTH_URL: http://swift:8080/auth/v1.0
+  OS_AUTH_VERSION: "1"
+  OS_USERNAME: "test:tester"
+  OS_PASSWORD: testing
+
+services:
+  swift:
+    image: openstackswift/saio:latest
+    ports:
+      - "8080:8080"
+
+  # Cree les conteneurs comme le fait Terraform (infra/terraform/swift.tf) :
+  # prives, avec la metadonnee Retention-Days lue par l'application.
+  swift-init:
+    image: curlimages/curl:8.17.0
+    depends_on: [swift]
+    restart: "no"
+    command: ["init"]
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        set -e
+        MODE=$${1:-init}
+        for i in $$(seq 1 30); do
+          H=$$(curl -s -D - -o /dev/null -H 'X-Storage-User: test:tester' -H 'X-Storage-Pass: testing' http://swift:8080/auth/v1.0) && echo "$$H" | grep -qi '^x-auth-token' && break
+          sleep 2
+        done
+        TOKEN=$$(echo "$$H" | grep -i '^x-auth-token:' | cut -d' ' -f2 | tr -d '\r')
+        URL=$$(echo "$$H" | grep -i '^x-storage-url:' | cut -d' ' -f2 | tr -d '\r')
+        if [ "$$MODE" = list ]; then
+          for c in attendance-photos student-references; do
+            echo "== $$c"; curl -s -I -H "X-Auth-Token: $$TOKEN" "$$URL/$$c" | grep -i 'meta-retention\|object-count'
+            for o in $$(curl -s -H "X-Auth-Token: $$TOKEN" "$$URL/$$c"); do
+              echo "  $$o"; curl -s -I -H "X-Auth-Token: $$TOKEN" "$$URL/$$c/$$o" | grep -i 'x-delete-at\|x-object-meta' | sed 's/^/     /'
+            done
+          done
+          exit 0
+        fi
+        curl -sf -X PUT -H "X-Auth-Token: $$TOKEN" -H 'X-Container-Meta-Retention-Days: 90' -H 'X-Container-Meta-Data-Class: biometric-sensitive' "$$URL/attendance-photos"
+        curl -sf -X PUT -H "X-Auth-Token: $$TOKEN" -H 'X-Container-Meta-Retention-Days: 365' -H 'X-Container-Meta-Data-Class: biometric-sensitive' "$$URL/student-references"
+        echo "Conteneurs Swift crees (retention 90 j / 365 j)"
+      - swift-init
+
+  student-service:
+    environment: *swift-env
+    depends_on:
+      swift-init:
+        condition: service_completed_successfully
+  attendance-service:
+    environment: *swift-env
+    depends_on:
+      swift-init:
+        condition: service_completed_successfully
+  face-recognition-service:
+    environment: *swift-env
+    depends_on:
+      swift-init:
+        condition: service_completed_successfully

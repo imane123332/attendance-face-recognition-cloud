@@ -11,6 +11,7 @@ from .db import get_db
 from .security import get_current_user, require_role
 from .storage import storage
 from . import rgpd
+from .retention import reference_retention_days, purge_expired_references, start_retention_worker
 
 app = FastAPI(title="Student Service", version="1.0.0")
 setup_observability(app, "student-service", log_level=settings.log_level)
@@ -40,6 +41,23 @@ class EnrollmentIn(BaseModel):
     student_id: str
     module_id: str
     academic_year: str
+
+@app.on_event("startup")
+def _start_retention():
+    start_retention_worker()
+
+@app.post("/admin/retention/purge-references")
+def run_reference_purge(older_than_days: int | None = None, db=Depends(get_db), user=Depends(require_role("admin"))):
+    """Purge immediate des photos de reference expirees (Swift + base). Sinon elle tourne toutes les heures."""
+    if older_than_days is None:
+        days = reference_retention_days()
+        if days <= 0:
+            raise HTTPException(400, "Reference retention is disabled; pass older_than_days")
+    elif older_than_days < 0:
+        raise HTTPException(400, "older_than_days must be >= 0")
+    else:
+        days = older_than_days
+    return purge_expired_references(db, days, actor=user.get("sub"))
 
 @app.get("/health")
 def health():
@@ -79,7 +97,8 @@ async def upload_reference_photo(student_id: str, file: UploadFile = File(...), 
     data = await file.read()
     key = f"{student_id}/{uuid.uuid4()}_{file.filename or 'ref.jpg'}"
     storage.ensure_container(settings.swift_container_references)
-    meta = storage.put_object(settings.swift_container_references, key, data, file.content_type or "image/jpeg")
+    meta = storage.put_object(settings.swift_container_references, key, data, file.content_type or "image/jpeg",
+                              retention_days=reference_retention_days(), metadata={"Student-Id": student_id})
     photo_id = str(uuid.uuid4())
     db.execute(text("""
         INSERT INTO reference_photos (id, student_id, swift_container, swift_object_key, content_type, checksum_sha256, size_bytes)
@@ -89,7 +108,8 @@ async def upload_reference_photo(student_id: str, file: UploadFile = File(...), 
                {"a": user.get("sub"), "eid": photo_id, "d": '{"student_id":"%s"}' % student_id})
     db.commit()
     REF_PHOTOS.inc()
-    return {"id": photo_id, "student_id": student_id, "object_key": key, "container": meta["container"]}
+    return {"id": photo_id, "student_id": student_id, "object_key": key, "container": meta["container"],
+            "delete_after_seconds": meta["delete_after"]}
 
 @app.get("/students/{student_id}/reference-photos")
 def list_reference_photos(student_id: str, db=Depends(get_db), user=Depends(require_role("admin","teacher"))):

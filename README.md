@@ -108,6 +108,7 @@ Résumé :
 - Secrets : Kubernetes Secrets / variables d'env injectées, jamais en dur.
 - Chiffrement en transit : TLS (Ingress) ; en repos : Swift server-side encryption + chiffrement disque volumes.
 - RGPD : consentement exigé, droit d'accès (export JSON), droit à l'effacement (suppression Swift + DB), purge automatique des photos de séance, correction manuelle P/A tracée, journal d'audit. Voir [docs/securite-rgpd.md](docs/securite-rgpd.md).
+- Rétention Swift : chaque photo reçoit `X-Delete-After` (durée lue sur le conteneur créé par Terraform). Pour tester avec un vrai Swift en local : `docker compose -f docker-compose.yml -f docker-compose.swift.yml up -d`.
 - Données biométriques : embeddings/ références traités comme données sensibles, accès restreint par rôle.
 
 ## Livrables

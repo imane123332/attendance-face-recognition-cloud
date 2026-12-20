@@ -111,7 +111,7 @@ Topics :
   - consentement explicite (`consent_biometric`, `consent_at`);
   - finalité limitée (présence au cours);
   - minimisation (embeddings nécessaires au matching, pas de conservation inutile);
-  - rétention appliquée par le code (photos de séance purgées de Swift après `PHOTO_RETENTION_DAYS`);
+  - rétention appliquée par le code : durée définie dans Terraform (métadonnée du conteneur), purge applicative + `X-Delete-After` posé par l'application sur chaque objet Swift (suppression par Swift même si l'application est arrêtée);
   - droit d'accès (`GET /students/{id}/data-export`) et à l'effacement (`DELETE /students/{id}` : objet Swift + lignes DB + embedding);
   - correction manuelle P/A tracée, audit (`audit_logs`) sans donnée personnelle.
   - Détails : `docs/securite-rgpd.md`.

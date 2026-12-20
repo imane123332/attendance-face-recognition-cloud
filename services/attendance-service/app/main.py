@@ -10,10 +10,10 @@ from .observability import setup_observability, current_session_id
 from prometheus_client import Counter, Histogram
 from .db import get_db
 from .security import get_current_user, require_role
-from .storage import storage
+from .storage import storage, resolve_retention_days
 from .kafka_utils import publish_event, make_consumer, consume_forever
 import threading, json
-from .retention import purge_expired_photos, start_retention_worker
+from .retention import purge_expired_photos, start_retention_worker, photo_retention_days
 
 logger = logging.getLogger(__name__)
 app = FastAPI(title="Attendance Service", version="1.0.0")
@@ -61,7 +61,10 @@ async def create_session(
     data = await photo.read()
     key = f"{module_id}/{session_id}/{uuid.uuid4()}_{photo.filename or 'photo.jpg'}"
     storage.ensure_container(settings.swift_container_photos)
-    meta = storage.put_object(settings.swift_container_photos, key, data, photo.content_type or "image/jpeg")
+    # X-Delete-After : Swift supprimera la photo seul a la fin de la retention (filet de securite RGPD)
+    meta = storage.put_object(settings.swift_container_photos, key, data, photo.content_type or "image/jpeg",
+                              retention_days=photo_retention_days(),
+                              metadata={"Session-Id": session_id, "Module-Id": module_id})
 
     photo_id = str(uuid.uuid4())
     db.execute(text("""
@@ -92,7 +95,8 @@ async def create_session(
         logger.exception("Kafka publish failed (session still created): %s", e)
         # session remains PROCESSING; a retry mechanism could re-publish
 
-    return {"session_id": session_id, "photo_object_id": photo_id, "status": "PROCESSING", "object_key": key}
+    return {"session_id": session_id, "photo_object_id": photo_id, "status": "PROCESSING", "object_key": key,
+            "delete_after_seconds": meta["delete_after"]}
 
 @app.get("/sessions")
 def list_sessions(module_id: str = None, db=Depends(get_db), user=Depends(require_role("admin","teacher"))):
@@ -185,7 +189,7 @@ def correct_record(session_id: str, student_id: str, body: RecordCorrection, db=
 def run_retention_purge(older_than_days: int | None = None, db=Depends(get_db), user=Depends(require_role("admin"))):
     """Lance la purge RGPD des photos de seance tout de suite (sinon elle tourne toutes les heures).
     older_than_days=0 permet de la montrer en demo."""
-    days = settings.photo_retention_days if older_than_days is None else older_than_days
+    days = photo_retention_days() if older_than_days is None else older_than_days
     if days < 0:
         raise HTTPException(400, "older_than_days must be >= 0")
     return purge_expired_photos(db, days, actor=user.get("sub"))

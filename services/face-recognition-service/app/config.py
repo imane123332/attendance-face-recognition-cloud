@@ -16,6 +16,7 @@ class Settings(BaseSettings):
     local_storage_path: str = "/data/storage"
 
     os_auth_url: str = "http://keystone:5000/v3"
+    os_auth_version: str = "3"             # "1" = tempauth (tests avec Swift All-In-One)
     os_username: str = "admin"
     os_password: str = "secret"
     os_project_name: str = "admin"
@@ -59,7 +60,10 @@ class Settings(BaseSettings):
     keystone_project_name: str = "attendance"
     # role Keystone -> role applicatif (le plus fort l'emporte : admin > teacher > student)
     keystone_role_map: str = "attendance_admin:admin,admin:admin,teacher:teacher,member:student"
-    photo_retention_days: int = 30          # photos de seance supprimees de Swift apres N jours (0 = jamais)
+    # Retention RGPD en jours (0 = jamais). Non definie : on lit X-Container-Meta-Retention-Days,
+    # pose par Terraform sur le conteneur Swift ; a defaut 30 jours (photos) / jamais (references).
+    photo_retention_days: int | None = None
+    reference_retention_days: int | None = None
     retention_check_interval_seconds: int = 3600
 
     log_level: str = "INFO"
