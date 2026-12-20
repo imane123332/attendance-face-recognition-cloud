@@ -1,0 +1,23 @@
+# Prometheus Operator (kube-prometheus-stack) : scrape /metrics des microservices.
+# PodMonitor car les Services de infra/k8s n'ont pas de labels ; les pods ont le label "app".
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: attendance-microservices
+  namespace: attendance
+  labels:
+    release: monitoring        # = nom du release Helm kube-prometheus-stack
+spec:
+  selector:
+    matchExpressions:
+      - key: app
+        operator: In
+        values: [auth-service, student-service, face-recognition-service, attendance-service, notification-service]
+  podMetricsEndpoints:
+    # les containerPort n'ont pas de nom : un endpoint par port, seul le bon pod répond
+    - {targetPort: 8001, path: /metrics, interval: 15s}
+    - {targetPort: 8002, path: /metrics, interval: 15s}
+    - {targetPort: 8003, path: /metrics, interval: 15s}
+    - {targetPort: 8004, path: /metrics, interval: 15s}
+    - {targetPort: 8005, path: /metrics, interval: 15s}
+  podTargetLabels: [app]

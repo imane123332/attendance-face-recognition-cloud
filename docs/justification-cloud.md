@@ -119,10 +119,26 @@ Topics :
 
 ## 11. Observabilité
 
-- **Logs** : logs structurés (stdout) collectés par Loki/Promtail (ou ELK). Corrélation par `session_id`.
-- **Métriques** : endpoints `/health`, Prometheus scraping, métriques système (CPU/mem, pods) + applicatives (latence, nb sessions, nb visages, événements Kafka).
-- **Traces** : OpenTelemetry (OTLP) envisagé pour tracer le flux photo->kafka->face->kafka->attendance.
-- **Alertes** : Alertmanager (pod crashloop, latence élevée, lag Kafka, échecs de reconnaissance, disque).
+Mise en œuvre complète, détaillée dans `infra/monitoring/README.md` :
+
+- **Logs centralisés** : chaque service écrit des logs JSON (`service`, `level`, `session_id`,
+  `trace_id`). Grafana Alloy les collecte et les envoie à **Loki** (rétention 7 jours). Le
+  `session_id` permet de suivre une séance dans tous les services.
+- **Métriques** : endpoint `/metrics` (Prometheus) dans chaque service. Métriques HTTP (débit,
+  latence p95, erreurs 5xx ; la route est le modèle `/sessions/{session_id}`, pour éviter
+  l'explosion du nombre de séries) et **métriques métier** : séances, feuilles P/A,
+  présents/absents, durée photo → P/A, temps de reconnaissance, visages reconnus, messages Kafka.
+- **Traces** : OpenTelemetry → **Jaeger**. Le contexte de trace est propagé dans les messages
+  Kafka, donc une seule trace couvre le flux asynchrone photo → reconnaissance → P/A → notification.
+- **Alertes** : règles Prometheus (service injoignable, erreurs 5xx, modèles non chargés,
+  erreurs Kafka, séance en échec, reconnaissance lente) envoyées par **Alertmanager** (e-mail).
+- **Tableau de bord Grafana** provisionné : tuiles métier, état des services, trafic,
+  reconnaissance, Kafka, logs filtrables par séance.
+
+**Justification** : dans une architecture microservices et événementielle, une requête traverse
+plusieurs services de façon asynchrone. Sans logs corrélés ni traces distribuées, il est
+impossible de savoir où une photo s'est bloquée. Les métriques alimentent aussi l'autoscaling
+(HPA) et le dimensionnement (optimisation des coûts).
 
 ## 12. CI/CD
 

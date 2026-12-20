@@ -1,0 +1,19 @@
+# Alertmanager (docker-compose) : e-mails vers MailHog (http://localhost:8025)
+# En production : remplacer par un vrai SMTP / Slack / Teams.
+global:
+  smtp_smarthost: mailhog:1025
+  smtp_from: alertmanager@attendance.local
+  smtp_require_tls: false
+
+route:
+  receiver: ops-email
+  group_by: [alertname, service]
+  group_wait: 10s
+  group_interval: 1m
+  repeat_interval: 1h
+
+receivers:
+  - name: ops-email
+    email_configs:
+      - to: ops@attendance.local
+        send_resolved: true

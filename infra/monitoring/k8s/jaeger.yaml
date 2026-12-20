@@ -1,0 +1,29 @@
+# Jaeger v2 (démo, stockage mémoire) : reçoit les traces OTLP des microservices.
+# Dans le ConfigMap applicatif : OTEL_EXPORTER_OTLP_ENDPOINT=http://jaeger.monitoring.svc.cluster.local:4318
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: jaeger, namespace: monitoring}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: jaeger}}
+  template:
+    metadata: {labels: {app: jaeger}}
+    spec:
+      containers:
+        - name: jaeger
+          image: jaegertracing/jaeger:2.23.0
+          ports:
+            - {containerPort: 16686, name: ui}
+            - {containerPort: 4318, name: otlp-http}
+          resources:
+            requests: {cpu: 100m, memory: 256Mi}
+            limits: {memory: 1Gi}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: jaeger, namespace: monitoring}
+spec:
+  selector: {app: jaeger}
+  ports:
+    - {name: ui, port: 16686, targetPort: 16686}
+    - {name: otlp-http, port: 4318, targetPort: 4318}

@@ -1,0 +1,48 @@
+# Règles d'alerte (même contenu que infra/monitoring/k8s/prometheus-rules.yaml)
+groups:
+  - name: attendance-availability
+    rules:
+      - alert: MicroserviceDown
+        expr: up{job="attendance-microservices"} == 0
+        for: 1m
+        labels: {severity: critical}
+        annotations:
+          summary: "{{ $labels.service }} ne répond plus"
+          description: "Prometheus n'arrive plus à lire /metrics de {{ $labels.service }} depuis 1 minute."
+      - alert: HighHttpErrorRate
+        expr: |
+          sum by (service) (rate(http_requests_total{status=~"5.."}[5m]))
+            / sum by (service) (rate(http_requests_total[5m])) > 0.05
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: "Plus de 5 % d'erreurs HTTP 5xx sur {{ $labels.service }}"
+          description: "Taux d'erreur : {{ $value | humanizePercentage }}."
+  - name: attendance-pipeline
+    rules:
+      - alert: FaceEngineNotLoaded
+        expr: face_engine_loaded == 0
+        for: 2m
+        labels: {severity: critical}
+        annotations:
+          summary: "Modèles de reconnaissance faciale non chargés"
+          description: "Le service de reconnaissance ne traite aucune photo (voir /health)."
+      - alert: KafkaHandlerErrors
+        expr: sum by (service, topic) (increase(kafka_messages_consumed_total{result="error"}[5m])) > 0
+        labels: {severity: warning}
+        annotations:
+          summary: "Erreurs de traitement Kafka sur {{ $labels.topic }}"
+          description: "{{ $labels.service }} n'a pas pu traiter {{ $value | humanize }} message(s) en 5 min."
+      - alert: AttendanceSessionFailed
+        expr: increase(face_sessions_failed_total[10m]) > 0
+        labels: {severity: warning}
+        annotations:
+          summary: "Séance de présence en échec"
+          description: "{{ $value | humanize }} séance(s) passée(s) en FAILED en 10 min."
+      - alert: FaceRecognitionSlow
+        expr: histogram_quantile(0.95, sum by (le) (rate(face_recognition_duration_seconds_bucket[10m]))) > 30
+        for: 10m
+        labels: {severity: warning}
+        annotations:
+          summary: "Reconnaissance faciale lente (p95 > 30 s)"
+          description: "Envisager d'augmenter les réplicas (HPA) du service de reconnaissance."

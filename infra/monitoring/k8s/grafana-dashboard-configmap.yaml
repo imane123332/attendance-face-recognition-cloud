@@ -1,0 +1,1330 @@
+# Tableau de bord Grafana pour kube-prometheus-stack (sidecar : label grafana_dashboard="1").
+# Généré depuis infra/monitoring/grafana/dashboards/attendance-overview.json
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: attendance-dashboard
+  namespace: monitoring
+  labels:
+    grafana_dashboard: "1"
+data:
+  attendance-overview.json: |
+    {
+     "uid": "attendance-overview",
+     "title": "Gestion d'absence - vue d'ensemble",
+     "tags": [
+      "attendance",
+      "cloud"
+     ],
+     "timezone": "browser",
+     "refresh": "10s",
+     "schemaVersion": 39,
+     "time": {
+      "from": "now-1h",
+      "to": "now"
+     },
+     "templating": {
+      "list": [
+       {
+        "name": "service",
+        "label": "Service",
+        "type": "query",
+        "datasource": {
+         "type": "loki",
+         "uid": "loki"
+        },
+        "query": {
+         "label": "service",
+         "stream": "{service=~\".+-service\"}",
+         "type": 1
+        },
+        "definition": "label_values({service=~\".+-service\"}, service)",
+        "includeAll": true,
+        "multi": true,
+        "allValue": ".+-service",
+        "current": {
+         "text": "All",
+         "value": "$__all"
+        },
+        "refresh": 2
+       },
+       {
+        "name": "level",
+        "label": "Niveau",
+        "type": "custom",
+        "query": "INFO,WARNING,ERROR",
+        "includeAll": true,
+        "multi": true,
+        "allValue": ".*",
+        "current": {
+         "text": "All",
+         "value": "$__all"
+        }
+       },
+       {
+        "name": "session_id",
+        "label": "Séance (session_id)",
+        "type": "textbox",
+        "query": "",
+        "current": {
+         "text": "",
+         "value": ""
+        }
+       }
+      ]
+     },
+     "panels": [
+      {
+       "id": 1,
+       "type": "row",
+       "title": "Vue d'ensemble",
+       "collapsed": false,
+       "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 1
+       },
+       "panels": []
+      },
+      {
+       "id": 2,
+       "type": "stat",
+       "title": "Séances créées",
+       "description": "Photos de groupe envoyées sur la période",
+       "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+       },
+       "gridPos": {
+        "x": 0,
+        "y": 1,
+        "w": 4,
+        "h": 4
+       },
+       "targets": [
+        {
+         "refId": "A",
+         "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+         },
+         "expr": "sum(increase(attendance_sessions_created_total[$__range]))",
+         "instant": true,
+         "legendFormat": "Séances créées"
+        }
+       ],
+       "fieldConfig": {
+        "defaults": {
+         "unit": "none",
+         "color": {
+          "mode": "fixed",
+          "fixedColor": "text"
+         },
+         "noValue": "0",
+         "decimals": 0
+        },
+        "overrides": []
+       },
+       "options": {
+        "reduceOptions": {
+         "calcs": [
+          "lastNotNull"
+         ]
+        },
+        "colorMode": "none",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "center"
+       }
+      },
+      {
+       "id": 3,
+       "type": "stat",
+       "title": "Feuilles P/A générées",
+       "description": "",
+       "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+       },
+       "gridPos": {
+        "x": 4,
+        "y": 1,
+        "w": 4,
+        "h": 4
+       },
+       "targets": [
+        {
+         "refId": "A",
+         "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+         },
+         "expr": "sum(increase(attendance_sheets_generated_total[$__range]))",
+         "instant": true,
+         "legendFormat": "Feuilles P/A générées"
+        }
+       ],
+       "fieldConfig": {
+        "defaults": {
+         "unit": "none",
+         "color": {
+          "mode": "fixed",
+          "fixedColor": "text"
+         },
+         "noValue": "0",
+         "decimals": 0
+        },
+        "overrides": []
+       },
+       "options": {
+        "reduceOptions": {
+         "calcs": [
+          "lastNotNull"
+         ]
+        },
+        "colorMode": "none",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "center"
+       }
+      },
+      {
+       "id": 4,
+       "type": "stat",
+       "title": "Étudiants présents (P)",
+       "description": "",
+       "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+       },
+       "gridPos": {
+        "x": 8,
+        "y": 1,
+        "w": 4,
+        "h": 4
+       },
+       "targets": [
+        {
+         "refId": "A",
+         "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+         },
+         "expr": "sum(increase(attendance_student_status_total{status=\"P\"}[$__range]))",
+         "instant": true,
+         "legendFormat": "Étudiants présents (P)"
+        }
+       ],
+       "fieldConfig": {
+        "defaults": {
+         "unit": "none",
+         "color": {
+          "mode": "fixed",
+          "fixedColor": "text"
+         },
+         "noValue": "0",
+         "decimals": 0
+        },
+        "overrides": []
+       },
+       "options": {
+        "reduceOptions": {
+         "calcs": [
+          "lastNotNull"
+         ]
+        },
+        "colorMode": "none",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "center"
+       }
+      },
+      {
+       "id": 5,
+       "type": "stat",
+       "title": "Étudiants absents (A)",
+       "description": "",
+       "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+       },
+       "gridPos": {
+        "x": 12,
+        "y": 1,
+        "w": 4,
+        "h": 4
+       },
+       "targets": [
+        {
+         "refId": "A",
+         "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+         },
+         "expr": "sum(increase(attendance_student_status_total{status=\"A\"}[$__range]))",
+         "instant": true,
+         "legendFormat": "Étudiants absents (A)"
+        }
+       ],
+       "fieldConfig": {
+        "defaults": {
+         "unit": "none",
+         "color": {
+          "mode": "fixed",
+          "fixedColor": "text"
+         },
+         "noValue": "0",
+         "decimals": 0
+        },
+        "overrides": []
+       },
+       "options": {
+        "reduceOptions": {
+         "calcs": [
+          "lastNotNull"
+         ]
+        },
+        "colorMode": "none",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "center"
+       }
+      },
+      {
+       "id": 6,
+       "type": "stat",
+       "title": "Photo → P/A (p95)",
+       "description": "Temps entre l'envoi de la photo et la liste finale (95 % des séances sont plus rapides)",
+       "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+       },
+       "gridPos": {
+        "x": 16,
+        "y": 1,
+        "w": 4,
+        "h": 4
+       },
+       "targets": [
+        {
+         "refId": "A",
+         "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+         },
+         "expr": "histogram_quantile(0.95, sum by (le) (rate(attendance_pipeline_duration_seconds_bucket[$__range])))",
+         "instant": true,
+         "legendFormat": "Photo → P/A (p95)"
+        }
+       ],
+       "fieldConfig": {
+        "defaults": {
+         "unit": "s",
+         "color": {
+          "mode": "fixed",
+          "fixedColor": "text"
+         },
+         "noValue": "0",
+         "decimals": 1
+        },
+        "overrides": []
+       },
+       "options": {
+        "reduceOptions": {
+         "calcs": [
+          "lastNotNull"
+         ]
+        },
+        "colorMode": "none",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "center"
+       }
+      },
+      {
+       "id": 7,
+       "type": "stat",
+       "title": "Séances en échec",
+       "description": "",
+       "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+       },
+       "gridPos": {
+        "x": 20,
+        "y": 1,
+        "w": 4,
+        "h": 4
+       },
+       "targets": [
+        {
+         "refId": "A",
+         "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+         },
+         "expr": "sum(increase(face_sessions_failed_total[$__range]))",
+         "instant": true,
+         "legendFormat": "Séances en échec"
+        }
+       ],
+       "fieldConfig": {
+        "defaults": {
+         "unit": "none",
+         "color": {
+          "mode": "fixed",
+          "fixedColor": "text"
+         },
+         "noValue": "0",
+         "decimals": 0
+        },
+        "overrides": []
+       },
+       "options": {
+        "reduceOptions": {
+         "calcs": [
+          "lastNotNull"
+         ]
+        },
+        "colorMode": "none",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "center"
+       }
+      },
+      {
+       "id": 8,
+       "type": "stat",
+       "title": "État des microservices",
+       "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+       },
+       "gridPos": {
+        "x": 0,
+        "y": 5,
+        "w": 24,
+        "h": 3
+       },
+       "targets": [
+        {
+         "refId": "A",
+         "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+         },
+         "expr": "up{job=~\"(.*/)?attendance-microservices\"}",
+         "instant": true,
+         "legendFormat": "{{service}}{{app}}"
+        }
+       ],
+       "fieldConfig": {
+        "defaults": {
+         "mappings": [
+          {
+           "type": "value",
+           "options": {
+            "1": {
+             "text": "✔ UP",
+             "color": "#0aac23"
+            },
+            "0": {
+             "text": "✖ DOWN",
+             "color": "#eb6263"
+            }
+           }
+          }
+         ],
+         "color": {
+          "mode": "thresholds"
+         },
+         "thresholds": {
+          "mode": "absolute",
+          "steps": [
+           {
+            "color": "#eb6263",
+            "value": null
+           },
+           {
+            "color": "#0aac23",
+            "value": 1
+           }
+          ]
+         }
+        },
+        "overrides": []
+       },
+       "options": {
+        "reduceOptions": {
+         "calcs": [
+          "lastNotNull"
+         ]
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "orientation": "vertical",
+        "justifyMode": "center"
+       }
+      },
+      {
+       "id": 9,
+       "type": "row",
+       "title": "Trafic HTTP",
+       "collapsed": false,
+       "gridPos": {
+        "x": 0,
+        "y": 8,
+        "w": 24,
+        "h": 1
+       },
+       "panels": []
+      },
+      {
+       "id": 10,
+       "type": "timeseries",
+       "title": "Requêtes HTTP par seconde",
+       "description": "",
+       "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+       },
+       "gridPos": {
+        "x": 0,
+        "y": 9,
+        "w": 12,
+        "h": 8
+       },
+       "targets": [
+        {
+         "refId": "A",
+         "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+         },
+         "expr": "sum by (service) (rate(http_requests_total[1m]))",
+         "legendFormat": "{{service}}"
+        }
+       ],
+       "fieldConfig": {
+        "defaults": {
+         "unit": "reqps",
+         "custom": {
+          "lineWidth": 2,
+          "fillOpacity": 0,
+          "showPoints": "never",
+          "axisSoftMin": 0,
+          "gradientMode": "none"
+         },
+         "color": {
+          "mode": "palette-classic"
+         }
+        },
+        "overrides": [
+         {
+          "matcher": {
+           "id": "byName",
+           "options": "auth-service"
+          },
+          "properties": [
+           {
+            "id": "color",
+            "value": {
+             "mode": "fixed",
+             "fixedColor": "#338ced"
+            }
+           }
+          ]
+         },
+         {
+          "matcher": {
+           "id": "byName",
+           "options": "student-service"
+          },
+          "properties": [
+           {
+            "id": "color",
+            "value": {
+             "mode": "fixed",
+             "fixedColor": "#e76624"
+            }
+           }
+          ]
+         },
+         {
+          "matcher": {
+           "id": "byName",
+           "options": "face-recognition-service"
+          },
+          "properties": [
+           {
+            "id": "color",
+            "value": {
+             "mode": "fixed",
+             "fixedColor": "#00a888"
+            }
+           }
+          ]
+         },
+         {
+          "matcher": {
+           "id": "byName",
+           "options": "attendance-service"
+          },
+          "properties": [
+           {
+            "id": "color",
+            "value": {
+             "mode": "fixed",
+             "fixedColor": "#d28e05"
+            }
+           }
+          ]
+         },
+         {
+          "matcher": {
+           "id": "byName",
+           "options": "notification-service"
+          },
+          "properties": [
+           {
+            "id": "color",
+            "value": {
+             "mode": "fixed",
+             "fixedColor": "#e24d8b"
+            }
+           }
+          ]
+         }
+        ]
+       },
+       "options": {
+        "legend": {
+         "displayMode": "list",
+         "placement": "bottom",
+         "showLegend": true
+        },
+        "tooltip": {
+         "mode": "multi",
+         "sort": "desc"
+        }
+       }
+      },
+      {
+       "id": 11,
+       "type": "timeseries",
+       "title": "Latence HTTP p95",
+       "description": "",
+       "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+       },
+       "gridPos": {
+        "x": 12,
+        "y": 9,
+        "w": 12,
+        "h": 8
+       },
+       "targets": [
+        {
+         "refId": "A",
+         "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+         },
+         "expr": "histogram_quantile(0.95, sum by (service, le) (rate(http_request_duration_seconds_bucket[5m])))",
+         "legendFormat": "{{service}}"
+        }
+       ],
+       "fieldConfig": {
+        "defaults": {
+         "unit": "s",
+         "custom": {
+          "lineWidth": 2,
+          "fillOpacity": 0,
+          "showPoints": "never",
+          "axisSoftMin": 0,
+          "gradientMode": "none"
+         },
+         "color": {
+          "mode": "palette-classic"
+         }
+        },
+        "overrides": [
+         {
+          "matcher": {
+           "id": "byName",
+           "options": "auth-service"
+          },
+          "properties": [
+           {
+            "id": "color",
+            "value": {
+             "mode": "fixed",
+             "fixedColor": "#338ced"
+            }
+           }
+          ]
+         },
+         {
+          "matcher": {
+           "id": "byName",
+           "options": "student-service"
+          },
+          "properties": [
+           {
+            "id": "color",
+            "value": {
+             "mode": "fixed",
+             "fixedColor": "#e76624"
+            }
+           }
+          ]
+         },
+         {
+          "matcher": {
+           "id": "byName",
+           "options": "face-recognition-service"
+          },
+          "properties": [
+           {
+            "id": "color",
+            "value": {
+             "mode": "fixed",
+             "fixedColor": "#00a888"
+            }
+           }
+          ]
+         },
+         {
+          "matcher": {
+           "id": "byName",
+           "options": "attendance-service"
+          },
+          "properties": [
+           {
+            "id": "color",
+            "value": {
+             "mode": "fixed",
+             "fixedColor": "#d28e05"
+            }
+           }
+          ]
+         },
+         {
+          "matcher": {
+           "id": "byName",
+           "options": "notification-service"
+          },
+          "properties": [
+           {
+            "id": "color",
+            "value": {
+             "mode": "fixed",
+             "fixedColor": "#e24d8b"
+            }
+           }
+          ]
+         }
+        ]
+       },
+       "options": {
+        "legend": {
+         "displayMode": "list",
+         "placement": "bottom",
+         "showLegend": true
+        },
+        "tooltip": {
+         "mode": "multi",
+         "sort": "desc"
+        }
+       }
+      },
+      {
+       "id": 12,
+       "type": "timeseries",
+       "title": "Erreurs HTTP 5xx par seconde",
+       "description": "",
+       "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+       },
+       "gridPos": {
+        "x": 0,
+        "y": 17,
+        "w": 12,
+        "h": 8
+       },
+       "targets": [
+        {
+         "refId": "A",
+         "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+         },
+         "expr": "sum by (service) (rate(http_requests_total{status=~\"5..\"}[1m]))",
+         "legendFormat": "{{service}}"
+        }
+       ],
+       "fieldConfig": {
+        "defaults": {
+         "unit": "reqps",
+         "custom": {
+          "lineWidth": 2,
+          "fillOpacity": 0,
+          "showPoints": "never",
+          "axisSoftMin": 0,
+          "gradientMode": "none"
+         },
+         "color": {
+          "mode": "palette-classic"
+         }
+        },
+        "overrides": [
+         {
+          "matcher": {
+           "id": "byName",
+           "options": "auth-service"
+          },
+          "properties": [
+           {
+            "id": "color",
+            "value": {
+             "mode": "fixed",
+             "fixedColor": "#338ced"
+            }
+           }
+          ]
+         },
+         {
+          "matcher": {
+           "id": "byName",
+           "options": "student-service"
+          },
+          "properties": [
+           {
+            "id": "color",
+            "value": {
+             "mode": "fixed",
+             "fixedColor": "#e76624"
+            }
+           }
+          ]
+         },
+         {
+          "matcher": {
+           "id": "byName",
+           "options": "face-recognition-service"
+          },
+          "properties": [
+           {
+            "id": "color",
+            "value": {
+             "mode": "fixed",
+             "fixedColor": "#00a888"
+            }
+           }
+          ]
+         },
+         {
+          "matcher": {
+           "id": "byName",
+           "options": "attendance-service"
+          },
+          "properties": [
+           {
+            "id": "color",
+            "value": {
+             "mode": "fixed",
+             "fixedColor": "#d28e05"
+            }
+           }
+          ]
+         },
+         {
+          "matcher": {
+           "id": "byName",
+           "options": "notification-service"
+          },
+          "properties": [
+           {
+            "id": "color",
+            "value": {
+             "mode": "fixed",
+             "fixedColor": "#e24d8b"
+            }
+           }
+          ]
+         }
+        ]
+       },
+       "options": {
+        "legend": {
+         "displayMode": "list",
+         "placement": "bottom",
+         "showLegend": true
+        },
+        "tooltip": {
+         "mode": "multi",
+         "sort": "desc"
+        }
+       }
+      },
+      {
+       "id": 13,
+       "type": "timeseries",
+       "title": "Connexions (auth-service)",
+       "description": "Tentatives de connexion par minute",
+       "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+       },
+       "gridPos": {
+        "x": 12,
+        "y": 17,
+        "w": 12,
+        "h": 8
+       },
+       "targets": [
+        {
+         "refId": "A",
+         "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+         },
+         "expr": "sum by (result) (rate(auth_logins_total[5m])) * 60",
+         "legendFormat": "{{result}}"
+        }
+       ],
+       "fieldConfig": {
+        "defaults": {
+         "unit": "short",
+         "custom": {
+          "lineWidth": 2,
+          "fillOpacity": 0,
+          "showPoints": "never",
+          "axisSoftMin": 0,
+          "gradientMode": "none"
+         },
+         "color": {
+          "mode": "palette-classic"
+         }
+        },
+        "overrides": [
+         {
+          "matcher": {
+           "id": "byName",
+           "options": "success"
+          },
+          "properties": [
+           {
+            "id": "color",
+            "value": {
+             "mode": "fixed",
+             "fixedColor": "#338ced"
+            }
+           }
+          ]
+         },
+         {
+          "matcher": {
+           "id": "byName",
+           "options": "failure"
+          },
+          "properties": [
+           {
+            "id": "color",
+            "value": {
+             "mode": "fixed",
+             "fixedColor": "#e76624"
+            }
+           }
+          ]
+         }
+        ]
+       },
+       "options": {
+        "legend": {
+         "displayMode": "list",
+         "placement": "bottom",
+         "showLegend": true
+        },
+        "tooltip": {
+         "mode": "multi",
+         "sort": "desc"
+        }
+       }
+      },
+      {
+       "id": 14,
+       "type": "row",
+       "title": "Reconnaissance faciale & Kafka",
+       "collapsed": false,
+       "gridPos": {
+        "x": 0,
+        "y": 25,
+        "w": 24,
+        "h": 1
+       },
+       "panels": []
+      },
+      {
+       "id": 15,
+       "type": "timeseries",
+       "title": "Durée de traitement d'une photo",
+       "description": "",
+       "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+       },
+       "gridPos": {
+        "x": 0,
+        "y": 26,
+        "w": 8,
+        "h": 8
+       },
+       "targets": [
+        {
+         "refId": "A",
+         "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+         },
+         "expr": "histogram_quantile(0.50, sum by (le) (rate(face_recognition_duration_seconds_bucket[5m])))",
+         "legendFormat": "médiane"
+        },
+        {
+         "refId": "B",
+         "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+         },
+         "expr": "histogram_quantile(0.95, sum by (le) (rate(face_recognition_duration_seconds_bucket[5m])))",
+         "legendFormat": "p95"
+        }
+       ],
+       "fieldConfig": {
+        "defaults": {
+         "unit": "s",
+         "custom": {
+          "lineWidth": 2,
+          "fillOpacity": 0,
+          "showPoints": "never",
+          "axisSoftMin": 0,
+          "gradientMode": "none"
+         },
+         "color": {
+          "mode": "palette-classic"
+         }
+        },
+        "overrides": [
+         {
+          "matcher": {
+           "id": "byName",
+           "options": "médiane"
+          },
+          "properties": [
+           {
+            "id": "color",
+            "value": {
+             "mode": "fixed",
+             "fixedColor": "#338ced"
+            }
+           }
+          ]
+         },
+         {
+          "matcher": {
+           "id": "byName",
+           "options": "p95"
+          },
+          "properties": [
+           {
+            "id": "color",
+            "value": {
+             "mode": "fixed",
+             "fixedColor": "#e76624"
+            }
+           }
+          ]
+         }
+        ]
+       },
+       "options": {
+        "legend": {
+         "displayMode": "list",
+         "placement": "bottom",
+         "showLegend": true
+        },
+        "tooltip": {
+         "mode": "multi",
+         "sort": "desc"
+        }
+       }
+      },
+      {
+       "id": 16,
+       "type": "timeseries",
+       "title": "Visages reconnus / non reconnus (par min)",
+       "description": "",
+       "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+       },
+       "gridPos": {
+        "x": 8,
+        "y": 26,
+        "w": 8,
+        "h": 8
+       },
+       "targets": [
+        {
+         "refId": "A",
+         "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+         },
+         "expr": "sum(rate(faces_matched_total[5m])) * 60",
+         "legendFormat": "reconnus"
+        },
+        {
+         "refId": "B",
+         "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+         },
+         "expr": "sum(rate(faces_unmatched_total[5m])) * 60",
+         "legendFormat": "non reconnus"
+        }
+       ],
+       "fieldConfig": {
+        "defaults": {
+         "unit": "short",
+         "custom": {
+          "lineWidth": 2,
+          "fillOpacity": 0,
+          "showPoints": "never",
+          "axisSoftMin": 0,
+          "gradientMode": "none"
+         },
+         "color": {
+          "mode": "palette-classic"
+         }
+        },
+        "overrides": [
+         {
+          "matcher": {
+           "id": "byName",
+           "options": "reconnus"
+          },
+          "properties": [
+           {
+            "id": "color",
+            "value": {
+             "mode": "fixed",
+             "fixedColor": "#338ced"
+            }
+           }
+          ]
+         },
+         {
+          "matcher": {
+           "id": "byName",
+           "options": "non reconnus"
+          },
+          "properties": [
+           {
+            "id": "color",
+            "value": {
+             "mode": "fixed",
+             "fixedColor": "#e76624"
+            }
+           }
+          ]
+         }
+        ]
+       },
+       "options": {
+        "legend": {
+         "displayMode": "list",
+         "placement": "bottom",
+         "showLegend": true
+        },
+        "tooltip": {
+         "mode": "multi",
+         "sort": "desc"
+        }
+       }
+      },
+      {
+       "id": 17,
+       "type": "timeseries",
+       "title": "Messages Kafka traités (par min)",
+       "description": "",
+       "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+       },
+       "gridPos": {
+        "x": 16,
+        "y": 26,
+        "w": 8,
+        "h": 8
+       },
+       "targets": [
+        {
+         "refId": "A",
+         "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+         },
+         "expr": "sum by (topic) (rate(kafka_messages_consumed_total{result=\"ok\"}[5m])) * 60",
+         "legendFormat": "{{topic}}"
+        },
+        {
+         "refId": "B",
+         "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+         },
+         "expr": "sum by (topic) (rate(kafka_messages_consumed_total{result=\"error\"}[5m])) * 60",
+         "legendFormat": "erreurs {{topic}}"
+        }
+       ],
+       "fieldConfig": {
+        "defaults": {
+         "unit": "short",
+         "custom": {
+          "lineWidth": 2,
+          "fillOpacity": 0,
+          "showPoints": "never",
+          "axisSoftMin": 0,
+          "gradientMode": "none"
+         },
+         "color": {
+          "mode": "palette-classic"
+         }
+        },
+        "overrides": [
+         {
+          "matcher": {
+           "id": "byName",
+           "options": "attendance.photo.uploaded"
+          },
+          "properties": [
+           {
+            "id": "color",
+            "value": {
+             "mode": "fixed",
+             "fixedColor": "#338ced"
+            }
+           }
+          ]
+         },
+         {
+          "matcher": {
+           "id": "byName",
+           "options": "attendance.face.recognized"
+          },
+          "properties": [
+           {
+            "id": "color",
+            "value": {
+             "mode": "fixed",
+             "fixedColor": "#e76624"
+            }
+           }
+          ]
+         },
+         {
+          "matcher": {
+           "id": "byName",
+           "options": "attendance.sheet.generated"
+          },
+          "properties": [
+           {
+            "id": "color",
+            "value": {
+             "mode": "fixed",
+             "fixedColor": "#00a888"
+            }
+           }
+          ]
+         }
+        ]
+       },
+       "options": {
+        "legend": {
+         "displayMode": "list",
+         "placement": "bottom",
+         "showLegend": true
+        },
+        "tooltip": {
+         "mode": "multi",
+         "sort": "desc"
+        }
+       }
+      },
+      {
+       "id": 18,
+       "type": "row",
+       "title": "Logs centralisés (Loki)",
+       "collapsed": false,
+       "gridPos": {
+        "x": 0,
+        "y": 34,
+        "w": 24,
+        "h": 1
+       },
+       "panels": []
+      },
+      {
+       "id": 19,
+       "type": "logs",
+       "title": "Logs des microservices (filtre : service, niveau, séance)",
+       "datasource": {
+        "type": "loki",
+        "uid": "loki"
+       },
+       "gridPos": {
+        "x": 0,
+        "y": 35,
+        "w": 24,
+        "h": 12
+       },
+       "targets": [
+        {
+         "refId": "A",
+         "datasource": {
+          "type": "loki",
+          "uid": "loki"
+         },
+         "expr": "{service=~\"$service\", level=~\"$level\"} | json | session_id=~\"$session_id.*\""
+        }
+       ],
+       "options": {
+        "showTime": true,
+        "wrapLogMessage": true,
+        "prettifyLogMessage": false,
+        "sortOrder": "Descending",
+        "enableLogDetails": true
+       }
+      },
+      {
+       "id": 20,
+       "type": "text",
+       "title": "Traces (Jaeger)",
+       "gridPos": {
+        "x": 0,
+        "y": 47,
+        "w": 24,
+        "h": 3
+       },
+       "options": {
+        "mode": "markdown",
+        "content": "Les traces suivent une photo de bout en bout (attendance → Kafka → face-recognition → Kafka → attendance → notification). Ouvrir **Explore → Jaeger**, ou http://localhost:16686, et chercher le service `attendance-service`. Dans les logs ci-dessus, un `trace_id` est un lien direct vers sa trace."
+       }
+      }
+     ]
+    }

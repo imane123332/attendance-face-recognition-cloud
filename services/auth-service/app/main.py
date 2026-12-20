@@ -4,11 +4,15 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from sqlalchemy import text
 from .config import settings
+from .observability import setup_observability
+from prometheus_client import Counter
 from .db import get_db
 from .security import create_access_token, verify_password, hash_password, get_current_user
 
-logging.basicConfig(level=settings.log_level)
 app = FastAPI(title="Auth Service", version="1.0.0")
+setup_observability(app, "auth-service", log_level=settings.log_level)
+LOGINS = Counter("auth_logins_total", "Login attempts", ["result"])
+
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_credentials=True, allow_methods=["*"], allow_headers=["*"])
 
 class LoginRequest(BaseModel):
@@ -43,14 +47,18 @@ def register(body: RegisterRequest, db=Depends(get_db)):
 def login(body: LoginRequest, db=Depends(get_db)):
     row = db.execute(text("SELECT id::text, email, full_name, role, password_hash, is_active FROM users WHERE email=:e"), {"e": body.email}).mappings().fetchone()
     if not row or not row["is_active"]:
+        LOGINS.labels("failure").inc()
         raise HTTPException(401, "Invalid credentials")
     # Demo-friendly: accept the seeded placeholder hash for the demo accounts
     if row["password_hash"] == "$2b$12$demo_hash_replace":
         if body.password not in ("admin123", "teacher123"):
+            LOGINS.labels("failure").inc()
             raise HTTPException(401, "Invalid credentials")
     else:
         if not verify_password(body.password, row["password_hash"]):
+            LOGINS.labels("failure").inc()
             raise HTTPException(401, "Invalid credentials")
+    LOGINS.labels("success").inc()
     token = create_access_token({"sub": row["id"], "email": row["email"], "role": row["role"], "name": row["full_name"]})
     return {"access_token": token, "token_type": "bearer", "role": row["role"], "name": row["full_name"]}
 

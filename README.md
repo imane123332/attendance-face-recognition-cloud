@@ -43,7 +43,7 @@ Flux :
 - **Conteneurs**: Docker, Docker Compose (dev), Kubernetes (déploiement)
 - **IaC**: Heat (orchestration OpenStack)
 - **CI/CD**: GitHub Actions
-- **Observabilité**: Prometheus + Grafana + Loki (logs), OpenTelemetry (traces)
+- **Observabilité** : Prometheus + Alertmanager (métriques, alertes), Loki + Grafana Alloy (logs), OpenTelemetry + Jaeger (traces), Grafana (tableau de bord). Voir [infra/monitoring/README.md](infra/monitoring/README.md)
 
 > Note : les modèles sont paramétrables (`HF_DETECTOR_REPO`, `HF_RECOGNIZER_REPO`, `HF_REVISION`...). Ils sont téléchargés au build de l'image Docker, qui fonctionne donc sans accès à huggingface.co. L'ancien moteur DeepFace/Facenet reste disponible : `FACE_ENGINE=deepface`, avec une image construite par `--build-arg WITH_DEEPFACE=true`.
 

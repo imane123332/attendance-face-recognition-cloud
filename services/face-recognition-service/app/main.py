@@ -1,17 +1,27 @@
-import logging, json, threading, uuid, io
+import logging, json, threading, uuid, io, time
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 import numpy as np
 from .config import settings
+from .observability import setup_observability, span
+from prometheus_client import Counter, Gauge, Histogram
 from .db import SessionLocal
 from .storage import storage
 from .kafka_utils import make_consumer, publish_event, consume_forever
 from .face_engine import get_engine, decode_image, distance_threshold
 
-logging.basicConfig(level=settings.log_level)
 logger = logging.getLogger(__name__)
 app = FastAPI(title="Face Recognition Service", version="1.0.0")
+setup_observability(app, "face-recognition-service", log_level=settings.log_level)
+RECOGNITION_TIME = Histogram("face_recognition_duration_seconds", "Group photo processing time (download + detection + matching)",
+                             buckets=(0.25, 0.5, 1, 2, 5, 10, 20, 30, 60))
+FACES_DETECTED = Histogram("faces_detected_per_photo", "Faces detected on a group photo", buckets=(0, 1, 2, 5, 10, 20, 40, 80))
+FACES_MATCHED = Counter("faces_matched_total", "Detected faces matched to an enrolled student")
+FACES_UNMATCHED = Counter("faces_unmatched_total", "Detected faces not matched to any enrolled student")
+SESSIONS_FAILED = Counter("face_sessions_failed_total", "Attendance sessions marked FAILED by the recognition service")
+ENGINE_LOADED = Gauge("face_engine_loaded", "1 when the face recognition models are loaded")
+
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_credentials=True, allow_methods=["*"], allow_headers=["*"])
 
 def cosine_distance(a, b):
@@ -111,16 +121,28 @@ def process_photo_uploaded(payload: dict):
         key = payload["swift_object_key"]
 
         logger.info("Processing session=%s photo=%s/%s", session_id, container, key)
-        image_bytes = storage.get_object(container, key)
+        started = time.perf_counter()
+        with span("storage.get_object", container=container, key=key):
+            image_bytes = storage.get_object(container, key)
 
-        detected = extract_embeddings(image_bytes)
+        with span("face.detect_and_embed", model=get_engine().model_id) as s:
+            detected = extract_embeddings(image_bytes)
+            if s is not None:
+                s.set_attribute("faces.detected", len(detected))
         logger.info("Detected %s faces", len(detected))
-        references = load_reference_embeddings(db, module_id)
+        with span("face.load_references", module_id=module_id):
+            references = load_reference_embeddings(db, module_id)
         logger.info("Loaded %s reference embeddings", len(references))
 
-        matches, recognized_student_ids, confidences = match_faces(
-            detected, references, distance_threshold()
-        )
+        with span("face.match", references=len(references)):
+            matches, recognized_student_ids, confidences = match_faces(
+                detected, references, distance_threshold()
+            )
+        RECOGNITION_TIME.observe(time.perf_counter() - started)
+        FACES_DETECTED.observe(len(detected))
+        n_matched = sum(1 for m in matches if m["matched"])
+        FACES_MATCHED.inc(n_matched)
+        FACES_UNMATCHED.inc(len(matches) - n_matched)
 
         result_payload = {
             "session_id": session_id,
@@ -137,6 +159,7 @@ def process_photo_uploaded(payload: dict):
     except Exception:
         logger.exception("Error processing photo.uploaded event")
         # do not leave the session stuck in PROCESSING
+        SESSIONS_FAILED.inc()
         try:
             db.rollback()
             if payload.get("session_id"):
@@ -157,6 +180,7 @@ def _warmup_and_consume():
     global _engine_error
     try:
         get_engine()
+        ENGINE_LOADED.set(1)
     except Exception as e:
         _engine_error = str(e)
         logger.exception("Face engine failed to load")

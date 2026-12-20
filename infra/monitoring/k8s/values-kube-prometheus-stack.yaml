@@ -1,0 +1,50 @@
+# helm install monitoring prometheus-community/kube-prometheus-stack -n monitoring --create-namespace \
+#   -f infra/monitoring/k8s/values-kube-prometheus-stack.yaml
+prometheus:
+  prometheusSpec:
+    retention: 7d
+    # prend en compte les PodMonitor / PrometheusRule de tous les namespaces (dont attendance)
+    podMonitorSelectorNilUsesHelmValues: false
+    ruleSelectorNilUsesHelmValues: false
+    resources:
+      requests: {cpu: 200m, memory: 512Mi}
+grafana:
+  adminPassword: change-me          # à remplacer (ou existingSecret)
+  service:
+    type: NodePort
+    nodePort: 30300
+  sidecar:
+    dashboards:
+      enabled: true
+      label: grafana_dashboard
+      searchNamespace: ALL
+  # mêmes uid qu'en docker-compose : le tableau de bord fonctionne tel quel
+  additionalDataSources:
+    - name: Loki
+      uid: loki
+      type: loki
+      url: http://loki-gateway.monitoring.svc.cluster.local
+      jsonData:
+        derivedFields:
+          - name: trace_id
+            matcherType: regex
+            matcherRegex: '"trace_id":\s*"(\w+)"'
+            datasourceUid: jaeger
+            url: "$${__value.raw}"   # $$ : échappement de la substitution de variables de Grafana
+    - name: Jaeger
+      uid: jaeger
+      type: jaeger
+      url: http://jaeger.monitoring.svc.cluster.local:16686
+alertmanager:
+  config:
+    route:
+      receiver: ops-email
+      group_by: [alertname, service]
+    receivers:
+      - name: ops-email
+        email_configs:
+          - to: ops@attendance.local
+            from: alertmanager@attendance.local
+            smarthost: mailhog.attendance.svc.cluster.local:1025   # remplacer par le SMTP réel
+            require_tls: false
+            send_resolved: true

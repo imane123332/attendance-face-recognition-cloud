@@ -5,12 +5,18 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from sqlalchemy import text
 from .config import settings
+from .observability import setup_observability
+from prometheus_client import Counter
 from .db import get_db
 from .security import get_current_user, require_role
 from .storage import storage
 
-logging.basicConfig(level=settings.log_level)
 app = FastAPI(title="Student Service", version="1.0.0")
+setup_observability(app, "student-service", log_level=settings.log_level)
+REF_PHOTOS = Counter("reference_photos_uploaded_total", "Reference photos stored in object storage")
+OFFICIAL_LISTS = Counter("official_lists_imported_total", "Official lists imported")
+OFFICIAL_MISSING = Counter("official_list_unknown_students_total", "Student numbers of an official list not found in the database")
+
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_credentials=True, allow_methods=["*"], allow_headers=["*"])
 
 class StudentIn(BaseModel):
@@ -74,6 +80,7 @@ async def upload_reference_photo(student_id: str, file: UploadFile = File(...), 
     db.execute(text("INSERT INTO audit_logs (actor_user_id, action, entity_type, entity_id, details) VALUES (:a,'UPLOAD_REFERENCE_PHOTO','reference_photo',:eid,CAST(:d AS jsonb))"),
                {"a": user.get("sub"), "eid": photo_id, "d": '{"student_id":"%s"}' % student_id})
     db.commit()
+    REF_PHOTOS.inc()
     return {"id": photo_id, "student_id": student_id, "object_key": key, "container": meta["container"]}
 
 @app.get("/students/{student_id}/reference-photos")
@@ -141,6 +148,8 @@ async def upload_official_list(module_id: str, session_date: str = Form(...), se
         """), {"l":list_id,"s":s[0]})
         added.append(sn)
     db.commit()
+    OFFICIAL_LISTS.inc()
+    OFFICIAL_MISSING.inc(len(missing))
     return {"official_list_id": list_id, "added": added, "missing_student_numbers": missing}
 
 @app.get("/modules/{module_id}/official-lists")

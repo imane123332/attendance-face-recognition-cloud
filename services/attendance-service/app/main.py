@@ -5,15 +5,25 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from sqlalchemy import text
 from .config import settings
+from .observability import setup_observability, current_session_id
+from prometheus_client import Counter, Histogram
 from .db import get_db
 from .security import get_current_user, require_role
 from .storage import storage
 from .kafka_utils import publish_event, make_consumer, consume_forever
 import threading, json
 
-logging.basicConfig(level=settings.log_level)
 logger = logging.getLogger(__name__)
 app = FastAPI(title="Attendance Service", version="1.0.0")
+setup_observability(app, "attendance-service", log_level=settings.log_level)
+SESSIONS_CREATED = Counter("attendance_sessions_created_total", "Attendance sessions created (photo uploaded)")
+SHEETS = Counter("attendance_sheets_generated_total", "Final P/A sheets generated")
+STUDENT_STATUS = Counter("attendance_student_status_total", "Students marked present/absent", ["status"])
+PIPELINE = Histogram("attendance_pipeline_duration_seconds", "Photo upload -> final P/A sheet",
+                     buckets=(1, 2.5, 5, 10, 20, 30, 60, 120, 300))
+PHOTO_BYTES = Histogram("attendance_photo_size_bytes", "Size of uploaded group photos",
+                        buckets=(1e5, 5e5, 1e6, 2e6, 5e6, 1e7, 2e7))
+
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_credentials=True, allow_methods=["*"], allow_headers=["*"])
 
 @app.get("/health")
@@ -31,6 +41,7 @@ async def create_session(
     user=Depends(require_role("admin","teacher")),
 ):
     session_id = str(uuid.uuid4())
+    current_session_id.set(session_id)
     db.execute(text("""
         INSERT INTO attendance_sessions (id, module_id, teacher_id, official_list_id, session_date, status)
         VALUES (:id,:m,:t,:ol,:d,'PENDING')
@@ -51,6 +62,8 @@ async def create_session(
     db.execute(text("INSERT INTO audit_logs (actor_user_id, action, entity_type, entity_id, details) VALUES (:a,'CREATE_ATTENDANCE_SESSION','attendance_session',:eid,CAST(:d AS jsonb))"),
                {"a": user.get("sub"), "eid": session_id, "d": json.dumps({"module_id": module_id, "photo_object_key": key})})
     db.commit()
+    SESSIONS_CREATED.inc()
+    PHOTO_BYTES.observe(len(data))
 
     # publish Kafka event for face-recognition-service
     event = {
@@ -133,7 +146,7 @@ def _handle_face_recognized(payload: dict):
         recognized_student_ids = set(payload.get("recognized_student_ids", []))
         confidences = payload.get("confidences", {})  # student_id -> confidence
 
-        session = db.execute(text("SELECT module_id::text, official_list_id::text FROM attendance_sessions WHERE id=:id"), {"id":session_id}).mappings().fetchone()
+        session = db.execute(text("SELECT module_id::text, official_list_id::text, EXTRACT(EPOCH FROM NOW()-created_at) AS age FROM attendance_sessions WHERE id=:id"), {"id":session_id}).mappings().fetchone()
         if not session:
             logger.error("Session not found: %s", session_id); return
         module_id = session["module_id"]
@@ -174,6 +187,10 @@ def _handle_face_recognized(payload: dict):
 
         db.execute(text("UPDATE attendance_sessions SET status='COMPLETED', completed_at=NOW() WHERE id=:id"), {"id":session_id})
         db.commit()
+        SHEETS.inc()
+        STUDENT_STATUS.labels("P").inc(present)
+        STUDENT_STATUS.labels("A").inc(absent)
+        PIPELINE.observe(float(session["age"]))
 
         # publish sheet generated
         sheet_event = {"session_id": session_id, "module_id": module_id, "present": present, "absent": absent, "total": len(roster_ids)}

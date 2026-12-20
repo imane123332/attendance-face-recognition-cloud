@@ -14,3 +14,7 @@ boto3==1.35.29
 python-keystoneclient==5.4.0
 python-swiftclient==4.6.0
 prometheus-client==0.21.0
+opentelemetry-api==1.46.2
+opentelemetry-sdk==1.46.2
+opentelemetry-exporter-otlp-proto-http==1.46.2
+opentelemetry-instrumentation-fastapi==0.67b2

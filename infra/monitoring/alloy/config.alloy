@@ -1,0 +1,42 @@
+// Grafana Alloy (docker-compose) : collecte les logs des conteneurs du projet -> Loki
+discovery.docker "containers" {
+  host = "unix:///var/run/docker.sock"
+}
+
+discovery.relabel "project" {
+  targets = discovery.docker.containers.targets
+
+  // service docker-compose (auth-service, attendance-service, ...)
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
+    target_label  = "service"
+  }
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_project"]
+    target_label  = "compose_project"
+  }
+}
+
+loki.source.docker "containers" {
+  host       = "unix:///var/run/docker.sock"
+  targets    = discovery.relabel.project.output
+  forward_to = [loki.process.json.receiver]
+}
+
+// Les microservices écrivent du JSON : level devient un label, session_id et trace_id
+// restent dans la ligne (forte cardinalité) et se filtrent avec | json dans LogQL.
+loki.process "json" {
+  stage.json {
+    expressions = { level = "level" }
+  }
+  stage.labels {
+    values = { level = "" }
+  }
+  forward_to = [loki.write.local.receiver]
+}
+
+loki.write "local" {
+  endpoint {
+    url = "http://loki:3100/loki/api/v1/push"
+  }
+}
