@@ -1,0 +1,7 @@
+# Copier en terraform.tfvars (non commite) et adapter.
+# Le mot de passe NE VA PAS ici : export TF_VAR_service_user_password='...'
+auth_url             = "http://DEVSTACK_HOST_IP/identity/v3"
+region               = "RegionOne"
+photo_retention_days = 90
+create_app_roles     = true
+enable_versioning    = false

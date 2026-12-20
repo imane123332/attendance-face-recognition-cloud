@@ -28,69 +28,100 @@ openstack service list   # doit inclure keystone, nova, neutron, glance, swift, 
 openstack endpoint list
 ```
 
-## C. Swift (stockage objet)
+## C. Déploiement P1 automatisé (scripts `infra/devstack/scripts/`)
 
-DevStack avec la config fournie active Swift. Tester :
+Toutes les étapes P1 de l'issue #1 sont scriptées. Elles sont idempotentes : on peut
+relancer un script sans casser ce qui existe déjà. Lancer les scripts depuis la racine
+du dépôt, sur l'hôte DevStack, après `source ~/devstack/openrc admin admin`.
+
+| Script | Rôle |
+|---|---|
+| `00-init-secrets.sh` | génère le mot de passe de `attendance-svc` et le token k3s dans `~/.attendance-private/secrets.env` (hors dépôt, chmod 600) |
+| `01-keystone-swift-terraform.sh` | **Terraform** : projet `attendance`, utilisateur `attendance-svc`, rôle `member`, rôles `teacher` / `attendance_admin`, conteneurs Swift `attendance-photos` et `student-references` (ACL, métadonnées de rétention, objet de test) |
+| `02-glance-image.sh` | image Ubuntu 22.04 dans Glance |
+| `03-heat-stack.sh [flavor_worker]` | keypair `attendance-key` + stack `attendance-stack` (4 VM, k3s installé automatiquement) |
+| `04-k3s-kubeconfig.sh` | récupère le kubeconfig du master et attend que les 3 nœuds soient `Ready` |
+| `05-private-info.sh` | écrit `deployment-info-private.md` (IP, URL Keystone, identifiants), ignoré par git |
+| `06-collect-evidence.sh` | lance toutes les commandes de preuve et enregistre leur sortie dans `~/attendance-evidence/` |
+| `enable-swift-encryption.sh` | (optionnel) chiffrement au repos de Swift (keymaster + encryption) |
+
+> **Important : projet des conteneurs.** Les conteneurs Swift doivent être créés dans le
+> projet `attendance` (celui du compte `attendance-svc` utilisé par l'application).
+> Créés avec `openrc admin admin`, ils atterrissent dans le compte Swift du projet `admin`
+> et l'application ne les voit pas. Terraform les crée avec le compte de service ; pour
+> les lister à la main :
+> `openstack --os-username attendance-svc --os-project-name attendance --os-password '<mdp>' container list`.
+
+### C.1 Terraform (Keystone + stockage objet Swift)
+
+Installer Terraform sur l'hôte DevStack (https://developer.hashicorp.com/terraform/install), puis :
 
 ```bash
-source openrc admin admin
-openstack container create attendance-photos
-openstack container create student-references
-openstack container list
-# test upload
-echo "hello" > /tmp/test.txt
-openstack object create attendance-photos /tmp/test.txt
-openstack object list attendance-photos
+infra/devstack/scripts/00-init-secrets.sh
+infra/devstack/scripts/01-keystone-swift-terraform.sh
 ```
 
-Bonnes pratiques (projet) :
-- conteneurs privés (pas de lecture publique) ;
-- utiliser des credentials de service Keystone (pas admin en prod) ;
-- activer la politique de rétention / lifecycle selon RGPD.
+Ce que fait `infra/terraform/` :
+- **IAM Keystone** : projet, utilisateur de service, rôle `member` et rôles applicatifs ;
+- **Swift** : 2 conteneurs **privés**, avec une ACL limitée au compte de service
+  (`<project_id>:<user_id>`, sans `.r:*`, donc aucune lecture anonyme) ;
+- **Rétention (RGPD)** : métadonnée `X-Container-Meta-Retention-Days` (90 j pour les photos,
+  365 j pour les références). La suppression effective se fait objet par objet avec
+  `X-Delete-After` (l'objet de test Terraform l'utilise déjà) ;
+- **Chiffrement au repos** : `enable-swift-encryption.sh` (côté cluster Swift) ;
+  **en transit** : TLS sur l'Ingress.
 
-## D. Provisionner l'infra avec Heat
+Le mot de passe n'est jamais écrit dans un fichier Terraform : il passe par
+`TF_VAR_service_user_password`. `terraform.tfstate` contient des secrets et il est ignoré par git.
+
+## D. Glance + Heat
 
 ```bash
-source openrc admin admin
-# image Ubuntu cloud
-wget -O /tmp/ubuntu-22.04.img https://cloud-images.ubuntu.com/jammy/current/jammy-server-cloudimg-amd64.img
-openstack image create ubuntu-22.04 --disk-format qcow2 --container-format bare --file /tmp/ubuntu-22.04.img --public
-
-# keypair
-openstack keypair create attendance-key > ~/.ssh/attendance-key.pem
-chmod 600 ~/.ssh/attendance-key.pem
-
-# stack
-openstack stack create -t infra/heat/stack.yaml \
-  --parameter key_name=attendance-key \
-  --parameter image=ubuntu-22.04 \
-  attendance-stack
-
-openstack stack show attendance-stack
-openstack stack output show --all attendance-stack
+infra/devstack/scripts/02-glance-image.sh
+infra/devstack/scripts/03-heat-stack.sh            # ou : 03-heat-stack.sh m1.medium
 ```
 
-## E. Installer Kubernetes sur les VM Nova
+Le template `infra/heat/stack.yaml` crée `attendance-net` (10.50.0.0/24), le routeur, les
+security groups, l'IP flottante et les VM `k8s-master`, `k8s-worker-1`, `k8s-worker-2`,
+`postgres-db`.
 
-Option simple (lab) : **k3s**.
+**Dimensionnement :** avec les flavors par défaut (2 × m1.large + 2 × m1.medium), il faut
+environ 24 Go de RAM pour les VM, en plus de DevStack. Sur une machine de 16 Go, lancer
+`03-heat-stack.sh m1.medium`, ou passer `flavor_master=m1.small` dans la commande `openstack stack create`.
 
-Sur le master (SSH via floating IP) :
+## E. Kubernetes (k3s) sur les VM Nova
+
+k3s est installé **par cloud-init** : le master lance `k3s server` avec le token partagé, et
+les workers le rejoignent avec `K3S_URL=https://<ip privée master>:6443`. Le security group
+autorise l'UDP 8472 (flannel VXLAN), sans quoi les pods de nœuds différents ne
+communiquent pas, ainsi que le TCP 6443 pour utiliser `kubectl` depuis l'hôte.
+
 ```bash
-curl -sfL https://get.k3s.io | sh -
+infra/devstack/scripts/04-k3s-kubeconfig.sh
+export KUBECONFIG=~/.attendance-private/kubeconfig
+kubectl get nodes          # 3 nœuds Ready
+```
+
+Les VM doivent pouvoir joindre Internet (téléchargement de get.k3s.io) via le routeur
+DevStack. Si un nœud n'apparaît pas :
+`ssh -i ~/.attendance-private/attendance-key.pem ubuntu@<ip> sudo tail -50 /var/log/cloud-init-output.log`.
+
+### Installation manuelle (si cloud-init échoue)
+Sur le master :
+```bash
+curl -sfL https://get.k3s.io | sh -s - server --tls-san <MASTER_FLOATING_IP>
 sudo cat /var/lib/rancher/k3s/server/node-token
 ```
-
 Sur chaque worker :
 ```bash
 curl -sfL https://get.k3s.io | K3S_URL=https://<MASTER_PRIVATE_IP>:6443 K3S_TOKEN=<TOKEN> sh -
 ```
 
-Récupérer kubeconfig :
+## E bis. Informations privées et preuves
+
 ```bash
-scp ubuntu@<MASTER_FLOATING_IP>:/etc/rancher/k3s/k3s.yaml ./kubeconfig
-# remplacer 127.0.0.1 par l'IP flottante du master
-export KUBECONFIG=./kubeconfig
-kubectl get nodes
+infra/devstack/scripts/05-private-info.sh      # -> deployment-info-private.md (non commité)
+infra/devstack/scripts/06-collect-evidence.sh  # -> ~/attendance-evidence/<date>/*.txt
 ```
 
 ## F. Build & push des images
@@ -133,18 +164,19 @@ kubectl -n attendance exec -it postgres-0 -- psql -U attendance -d attendance -f
 
 ## H. Configurer Keystone (IAM)
 
+Déjà fait par Terraform (section C.1). Équivalent en CLI, pour information :
+
 ```bash
 source openrc admin admin
 openstack project create attendance
 openstack user create --project attendance --password <pwd> attendance-svc
 openstack role add --project attendance --user attendance-svc member
-
-# rôles applicatifs (option)
 openstack role create teacher
 openstack role create attendance_admin
 ```
 
-Configurer `OS_*` dans le Secret Kubernetes pour le compte de service.
+Mettre les `OS_*` du compte de service dans le Secret Kubernetes (Person 2), à partir de
+`deployment-info-private.md`.
 
 ## I. Vérification end-to-end
 
