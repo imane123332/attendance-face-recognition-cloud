@@ -136,7 +136,7 @@ sequenceDiagram
 | Auth Service | Login, JWT, validation Keystone, RBAC | FastAPI | PostgreSQL (users) |
 | Student Service | Étudiants, modules, inscriptions, listes officielles, upload photo référence | FastAPI | PostgreSQL + Swift |
 | Attendance Service | Création session, upload photo séance, orchestration, calcul P/A, export CSV | FastAPI + Kafka consumer | PostgreSQL + Swift |
-| Face Recognition Service | Consommation événement, détection/embedding/matching | FastAPI + DeepFace/Facenet + Kafka consumer | Swift (lecture) + PostgreSQL (cache embeddings) |
+| Face Recognition Service | Consommation événement, détection/embedding/matching | FastAPI + modèles Hugging Face (YuNet + SFace, OpenCV) + Kafka consumer | Swift (lecture) + PostgreSQL (cache embeddings) |
 | Notification Service | Notification fin de traitement | FastAPI + Kafka consumer | Stateless |
 | PostgreSQL | Données structurées, métadonnées, audit | PostgreSQL 16 | Volume block (Cinder/Nova) |
 | Swift | Photos de groupe et photos de référence (objets binaires) | OpenStack Swift | Object store distribué |
