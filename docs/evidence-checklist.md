@@ -8,6 +8,16 @@ docs/screenshots/
 
 Nom recommandé : `NN-description.png` (ordre croissant).
 
+## Qui prend quoi et quand
+
+| Personne | Captures responsables | Moment |
+|---|---|---|
+| **Aziz (P1)** | OpenStack, Keystone, Swift, Glance, Heat, Nova, Neutron, nœuds k3s (section A) | Dès que son infra est prête |
+| **Oumaima (P2)** | GHCR, pods/services/HPA/Ingress, logs conteneurs (section B) | Dès que ses manifests sont appliqués |
+| **Imane (P3)** | Interface web, flux de démo, tableau P/A, CSV, PostgreSQL (sections C et D) | Répétiteur local maintenant, puis **captures officielles sur DevStack à l’intégration finale** |
+
+Les captures locales servent de sauvegarde. Les captures utilisées dans le rapport doivent venir du déploiement cloud final si celui-ci est disponible.
+
 ---
 
 ## A. OpenStack / DevStack — Personne 1
