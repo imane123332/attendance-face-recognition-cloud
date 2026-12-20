@@ -422,7 +422,7 @@ git checkout -b deploy/container-k8s         # Person 2
 git checkout -b deploy/demo-evidence         # Person 3
 ```
 
-Open Pull Requests to merge into `main`.
+**Do NOT merge into `main` yet.** Keep working on your branch until the full flow works. We will merge all branches into `main` only at the end, after the final integration and validation. You may open a Pull Request for review, but keep it open and do not merge it before the final validation.
 
 ---
 

@@ -22,8 +22,8 @@ Règles communes :
    - `deployment-info-private.md`
    - clé SSH privée
    - photos réelles d’étudiants sans autorisation
-4. Fais une Pull Request quand tu as terminé.
-5. On fera une intégration finale ensemble à la fin.
+4. **Ne fusionne pas sur `main` maintenant.** Garde tes modifications sur ta branche jusqu’à ce que tout fonctionne.
+5. On fera une intégration finale ensemble à la fin, et seulement après validation on fusionnera les branches dans `main`.
 
 L’objectif final : démontrer le flux complet  
 **photo → Swift → Kafka → reconnaissance faciale → PostgreSQL → liste P/A → export CSV**.
@@ -188,7 +188,7 @@ Tu ne modifies pas :
 - `infra/k8s/`
 - les données de démo
 
-Quand tu as fini : fais une PR et envoie-moi les informations privées **en privé**, pas sur GitHub.
+Quand tu as fini : reste sur ta branche (ne merge pas sur `main`) et envoie-moi les informations privées **en privé**, pas sur GitHub.
 
 ---
 
@@ -279,7 +279,7 @@ Tu ne touches pas :
 - Heat
 - les données de démo
 
-Quand tu as fini : fais une PR et dis-moi quels placeholders restent à remplir.
+Quand tu as fini : reste sur ta branche (ne merge pas sur `main`) et dis-moi quels placeholders restent à remplir.
 
 ---
 
@@ -405,7 +405,7 @@ Tu ne touches pas :
 - Dockerfiles
 - la configuration OpenStack
 
-Quand tu as fini : fais une PR et préviens-moi que la démo est prête.
+Quand tu as fini : reste sur ta branche (ne merge pas sur `main`) et préviens-moi que la démo est prête.
 
 ---
 
