@@ -3,8 +3,8 @@ heat_template_version: 2018-08-31
 description: >
   Stack Heat pour le projet "Gestion d'absence par reconnaissance faciale".
   Déploie réseau, security groups, ports et instances Nova pour un cluster K8s
-  (1 master + 2 workers) + une instance DB. Swift est utilisé comme service
-  managé OpenStack (pas de VM dédiée).
+  (1 master + 2 workers, k3s installé automatiquement par cloud-init) + une
+  instance DB. Swift est utilisé comme service managé OpenStack (pas de VM dédiée).
 
 parameters:
   image:
@@ -14,9 +14,13 @@ parameters:
   flavor_master:
     type: string
     default: m1.medium
+    description: 4 Go RAM recommandés pour le master k3s
   flavor_worker:
     type: string
     default: m1.large
+    description: >
+      Les workers hébergent le service de reconnaissance faciale (TensorFlow).
+      Sur une petite machine DevStack, passer m1.medium (voir docs/deploiement-devstack.md).
   flavor_db:
     type: string
     default: m1.medium
@@ -27,6 +31,15 @@ parameters:
     type: string
     default: public
     description: Réseau externe (floating IPs)
+  k3s_token:
+    type: string
+    hidden: true
+    description: >
+      Secret partagé du cluster k3s : le master l'utilise comme token et les
+      workers pour le rejoindre. Générer avec `openssl rand -hex 32`, ne pas committer.
+    constraints:
+      - length: {min: 16}
+        description: au moins 16 caractères
 
 resources:
   net:
@@ -63,16 +76,22 @@ resources:
       rules:
         - {protocol: icmp}
         - {protocol: tcp, port_range_min: 22, port_range_max: 22}
+        # Trafic interne au groupe (API 6443, kubelet 10250, NodePorts, PostgreSQL...).
+        # remote_mode remote_group_id sans remote_group_id = le groupe lui-même.
         - {protocol: tcp, port_range_min: 1, port_range_max: 65535, remote_mode: remote_group_id}
+        # Flannel VXLAN (k3s) : sans cette règle UDP, les pods de nœuds différents
+        # ne se joignent pas (DNS, Kafka, PostgreSQL injoignables depuis les workers).
+        - {protocol: udp, port_range_min: 8472, port_range_max: 8472, remote_mode: remote_group_id}
 
   sg_web:
     type: OS::Neutron::SecurityGroup
     properties:
-      description: HTTP/HTTPS
+      description: HTTP/HTTPS + NodePort + API k3s
       rules:
         - {protocol: tcp, port_range_min: 80, port_range_max: 80}
         - {protocol: tcp, port_range_min: 443, port_range_max: 443}
         - {protocol: tcp, port_range_min: 30000, port_range_max: 32767} # NodePort
+        - {protocol: tcp, port_range_min: 6443, port_range_max: 6443}   # kubectl depuis l'hôte
 
   port_master:
     type: OS::Neutron::Port
@@ -104,6 +123,8 @@ resources:
 
   fip_master:
     type: OS::Neutron::FloatingIP
+    # l'IP flottante exige que le sous-réseau soit relié au routeur externe
+    depends_on: router_iface
     properties:
       floating_network: { get_param: public_net }
       port_id: { get_resource: port_master }
@@ -117,12 +138,18 @@ resources:
       key_name: { get_param: key_name }
       networks: [{port: {get_resource: port_master}}]
       user_data_format: RAW
-      user_data: |
-        #cloud-config
-        package_update: true
-        packages: [curl, apt-transport-https, ca-certificates, docker.io]
-        runcmd:
-          - [ sh, -c, "echo 'K8s master bootstrap - install kubeadm/kubelet here or use k3s'" ]
+      user_data:
+        str_replace:
+          template: |
+            #cloud-config
+            package_update: true
+            packages: [curl, ca-certificates]
+            runcmd:
+              # k3s server ; --tls-san = IP flottante, pour utiliser kubectl depuis l'hôte DevStack
+              - [ sh, -c, "curl -sfL https://get.k3s.io | K3S_TOKEN='__K3S_TOKEN__' sh -s - server --tls-san __MASTER_FIP__ --write-kubeconfig-mode 644" ]
+          params:
+            __K3S_TOKEN__: { get_param: k3s_token }
+            __MASTER_FIP__: { get_attr: [fip_master, floating_ip_address] }
 
   worker1:
     type: OS::Nova::Server
@@ -133,10 +160,18 @@ resources:
       key_name: { get_param: key_name }
       networks: [{port: {get_resource: port_worker1}}]
       user_data_format: RAW
-      user_data: |
-        #cloud-config
-        package_update: true
-        packages: [curl, docker.io]
+      user_data:
+        str_replace:
+          template: |
+            #cloud-config
+            package_update: true
+            packages: [curl, ca-certificates]
+            runcmd:
+              # rejoint le master (l'agent k3s réessaie tant que le master n'est pas prêt)
+              - [ sh, -c, "curl -sfL https://get.k3s.io | K3S_URL='https://__MASTER_IP__:6443' K3S_TOKEN='__K3S_TOKEN__' sh -" ]
+          params:
+            __K3S_TOKEN__: { get_param: k3s_token }
+            __MASTER_IP__: { get_attr: [port_master, fixed_ips, 0, ip_address] }
 
   worker2:
     type: OS::Nova::Server
@@ -147,10 +182,17 @@ resources:
       key_name: { get_param: key_name }
       networks: [{port: {get_resource: port_worker2}}]
       user_data_format: RAW
-      user_data: |
-        #cloud-config
-        package_update: true
-        packages: [curl, docker.io]
+      user_data:
+        str_replace:
+          template: |
+            #cloud-config
+            package_update: true
+            packages: [curl, ca-certificates]
+            runcmd:
+              - [ sh, -c, "curl -sfL https://get.k3s.io | K3S_URL='https://__MASTER_IP__:6443' K3S_TOKEN='__K3S_TOKEN__' sh -" ]
+          params:
+            __K3S_TOKEN__: { get_param: k3s_token }
+            __MASTER_IP__: { get_attr: [port_master, fixed_ips, 0, ip_address] }
 
   db:
     type: OS::Nova::Server
@@ -178,3 +220,10 @@ outputs:
     value: { get_attr: [port_worker2, fixed_ips, 0, ip_address] }
   db_private_ip:
     value: { get_attr: [port_db, fixed_ips, 0, ip_address] }
+  kubeconfig_command:
+    description: Récupérer le kubeconfig depuis l'hôte DevStack
+    value:
+      str_replace:
+        template: "ssh -i attendance-key.pem ubuntu@FIP sudo cat /etc/rancher/k3s/k3s.yaml | sed 's/127.0.0.1/FIP/' > kubeconfig"
+        params:
+          FIP: { get_attr: [fip_master, floating_ip_address] }
