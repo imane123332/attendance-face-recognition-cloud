@@ -15,8 +15,8 @@ spec:
     spec:
       containers:
       - name: auth-service
-        image: ghcr.io/your-org/attendance-auth:latest
-        imagePullPolicy: IfNotPresent
+        image: ghcr.io/imane123332/attendance-auth:latest
+        imagePullPolicy: Always
         ports:
         - containerPort: 8001
         envFrom:

@@ -1,4 +1,4 @@
-# Frontend (pas de réécriture)
+﻿# Frontend (pas de re-ecriture)
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
@@ -15,8 +15,7 @@ spec:
         backend:
           service: {name: frontend, port: {number: 80}}
 ---
-# APIs : /api/<service>/xxx  ->  /xxx sur le service
-# ex. /api/auth/auth/login -> auth-service:/auth/login ; /api/attendance/sessions -> attendance-service:/sessions
+# API rewrite ingress (compatible with frontend config: /api/auth + /auth/login -> /auth/login)
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:

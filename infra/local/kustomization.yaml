@@ -1,0 +1,99 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../k8s
+images:
+  - name: ghcr.io/imane123332/attendance-auth
+    newName: attendance-auth
+    newTag: local
+  - name: ghcr.io/imane123332/attendance-student
+    newName: attendance-student
+    newTag: local
+  - name: ghcr.io/imane123332/attendance-face
+    newName: attendance-face
+    newTag: local
+  - name: ghcr.io/imane123332/attendance-attendance
+    newName: attendance-attendance
+    newTag: local
+  - name: ghcr.io/imane123332/attendance-notification
+    newName: attendance-notification
+    newTag: local
+  - name: ghcr.io/imane123332/attendance-frontend
+    newName: attendance-frontend
+    newTag: local
+patches:
+  - target: {kind: Deployment}
+    patch: |-
+      - op: add
+        path: /spec/template/spec/containers/0/imagePullPolicy
+        value: IfNotPresent
+  - target: {kind: ConfigMap, name: attendance-config}
+    patch: |-
+      apiVersion: v1
+      kind: ConfigMap
+      metadata:
+        name: attendance-config
+      data:
+        STORAGE_BACKEND: local
+  - target: {kind: HorizontalPodAutoscaler, name: face-recognition-hpa}
+    patch: |-
+      apiVersion: autoscaling/v2
+      kind: HorizontalPodAutoscaler
+      metadata:
+        name: face-recognition-hpa
+        $patch: delete
+  - target: {kind: HorizontalPodAutoscaler, name: attendance-service-hpa}
+    patch: |-
+      apiVersion: autoscaling/v2
+      kind: HorizontalPodAutoscaler
+      metadata:
+        name: attendance-service-hpa
+        $patch: delete
+  - target: {kind: Deployment, name: student-service}
+    patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: student-service
+      spec:
+        replicas: 1
+        template:
+          spec:
+            containers:
+            - name: student-service
+              volumeMounts:
+              - {name: storage, mountPath: /data/storage}
+            volumes:
+            - {name: storage, emptyDir: {}}
+  - target: {kind: Deployment, name: face-recognition-service}
+    patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: face-recognition-service
+      spec:
+        replicas: 1
+        template:
+          spec:
+            containers:
+            - name: face-recognition-service
+              volumeMounts:
+              - {name: storage, mountPath: /data/storage}
+            volumes:
+            - {name: storage, emptyDir: {}}
+  - target: {kind: Deployment, name: attendance-service}
+    patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: attendance-service
+      spec:
+        replicas: 1
+        template:
+          spec:
+            containers:
+            - name: attendance-service
+              volumeMounts:
+              - {name: storage, mountPath: /data/storage}
+            volumes:
+            - {name: storage, emptyDir: {}}

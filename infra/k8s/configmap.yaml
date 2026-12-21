@@ -11,7 +11,7 @@ data:
   STORAGE_BACKEND: swift
   SWIFT_CONTAINER_PHOTOS: attendance-photos
   SWIFT_CONTAINER_REFERENCES: student-references
-  OS_AUTH_URL: http://keystone.openstack.svc.cluster.local:5000/v3
+  OS_AUTH_URL: http://KEYSTONE_HOST_IP:5000/v3
   OS_PROJECT_NAME: attendance
   OS_USER_DOMAIN_NAME: Default
   OS_PROJECT_DOMAIN_NAME: Default

@@ -15,8 +15,8 @@ spec:
     spec:
       containers:
       - name: notification-service
-        image: ghcr.io/your-org/attendance-notification:latest
-        imagePullPolicy: IfNotPresent
+        image: ghcr.io/imane123332/attendance-notification:latest
+        imagePullPolicy: Always
         ports:
         - containerPort: 8005
         envFrom:

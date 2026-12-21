@@ -15,8 +15,8 @@ spec:
     spec:
       containers:
       - name: student-service
-        image: ghcr.io/your-org/attendance-student:latest
-        imagePullPolicy: IfNotPresent
+        image: ghcr.io/imane123332/attendance-student:latest
+        imagePullPolicy: Always
         ports:
         - containerPort: 8002
         envFrom:
