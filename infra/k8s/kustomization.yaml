@@ -14,7 +14,6 @@ resources:
   - frontend.yaml
   - hpa.yaml
   - ingress.yaml
-  - secret.example.yaml
 
 # Remplacer "imane123332" par le proprietaire GitHub qui publie les images (le pipeline CI
 # pousse ghcr.io/<owner>/attendance-*). Pour un registre local DevStack : newName: <ip>:5000/attendance-auth
