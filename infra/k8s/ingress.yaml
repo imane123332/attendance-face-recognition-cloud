@@ -15,15 +15,15 @@ spec:
         backend:
           service: {name: frontend, port: {number: 80}}
 ---
-# API rewrite ingress (compatible with frontend config: /api/auth + /auth/login -> /auth/login)
+# Auth: /api/auth/login -> /auth/login
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
-  name: attendance-api
+  name: attendance-auth
   namespace: attendance
   annotations:
     nginx.ingress.kubernetes.io/use-regex: "true"
-    nginx.ingress.kubernetes.io/rewrite-target: /$2
+    nginx.ingress.kubernetes.io/rewrite-target: /auth/$2
     nginx.ingress.kubernetes.io/proxy-body-size: "20m"
 spec:
   ingressClassName: nginx
@@ -35,11 +35,45 @@ spec:
         pathType: ImplementationSpecific
         backend:
           service: {name: auth-service, port: {number: 8001}}
-      - path: /api/students(/|$)(.*)
+---
+# Students/modules/enrollments: /api/<resource> -> /<resource>
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: attendance-students
+  namespace: attendance
+  annotations:
+    nginx.ingress.kubernetes.io/use-regex: "true"
+    nginx.ingress.kubernetes.io/rewrite-target: /$1$2
+    nginx.ingress.kubernetes.io/proxy-body-size: "20m"
+spec:
+  ingressClassName: nginx
+  rules:
+  - host: attendance.local
+    http:
+      paths:
+      - path: /api/(students|modules|enrollments|official-lists)(.*)
         pathType: ImplementationSpecific
         backend:
           service: {name: student-service, port: {number: 8002}}
-      - path: /api/attendance(/|$)(.*)
+---
+# Attendance sessions: /api/sessions... -> /sessions...
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: attendance-sessions
+  namespace: attendance
+  annotations:
+    nginx.ingress.kubernetes.io/use-regex: "true"
+    nginx.ingress.kubernetes.io/rewrite-target: /sessions$1
+    nginx.ingress.kubernetes.io/proxy-body-size: "20m"
+spec:
+  ingressClassName: nginx
+  rules:
+  - host: attendance.local
+    http:
+      paths:
+      - path: /api/sessions(.*)
         pathType: ImplementationSpecific
         backend:
           service: {name: attendance-service, port: {number: 8004}}

@@ -18,9 +18,9 @@ spec:
         image: ghcr.io/imane123332/attendance-frontend:latest
         imagePullPolicy: Always
         env:
-        - {name: AUTH_API_URL, value: /api/auth}
-        - {name: STUDENT_API_URL, value: /api/students}
-        - {name: ATTENDANCE_API_URL, value: /api/attendance}
+        - {name: AUTH_API_URL, value: /api}
+        - {name: STUDENT_API_URL, value: /api}
+        - {name: ATTENDANCE_API_URL, value: /api}
         ports:
         - containerPort: 80
         resources:
