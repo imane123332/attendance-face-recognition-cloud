@@ -1,4 +1,4 @@
-apiVersion: apps/v1
+﻿apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: frontend
@@ -15,7 +15,12 @@ spec:
     spec:
       containers:
       - name: frontend
-        image: ghcr.io/your-org/attendance-frontend:latest
+        image: ghcr.io/imane123332/attendance-frontend:latest
+        imagePullPolicy: Always
+        env:
+        - {name: AUTH_API_URL, value: /api/auth}
+        - {name: STUDENT_API_URL, value: /api/students}
+        - {name: ATTENDANCE_API_URL, value: /api/attendance}
         ports:
         - containerPort: 80
         resources:

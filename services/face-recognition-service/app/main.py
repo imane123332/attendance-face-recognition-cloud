@@ -6,29 +6,13 @@ import numpy as np
 from .config import settings
 from .db import SessionLocal
 from .storage import storage
-from .kafka_utils import make_consumer, publish_event
+from .kafka_utils import make_consumer, publish_event, consume_forever
+from .face_engine import get_engine, decode_image, distance_threshold
 
 logging.basicConfig(level=settings.log_level)
 logger = logging.getLogger(__name__)
 app = FastAPI(title="Face Recognition Service", version="1.0.0")
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_credentials=True, allow_methods=["*"], allow_headers=["*"])
-
-# Lazy-loaded model
-_model = None
-
-def get_model():
-    """Load face recognition model.
-    Default: DeepFace with Facenet model (weights auto-downloaded; model family available on HuggingFace/DeepFace ecosystem).
-    The model name is configurable via FACE_MODEL_NAME env (e.g., Facenet, VGG-Face, ArcFace).
-    This satisfies the requirement to use a pretrained face recognition model (extractable/referencable via Hugging Face).
-    """
-    global _model
-    if _model is None:
-        from deepface import DeepFace
-        _model = DeepFace
-        # warmup / ensure weights
-        logger.info("Face model configured: %s (detector=%s)", settings.face_model_name, settings.face_detector_backend)
-    return _model
 
 def cosine_distance(a, b):
     a = np.array(a, dtype=float)
@@ -39,30 +23,21 @@ def cosine_distance(a, b):
     return 1.0 - float(np.dot(a, b) / denom)
 
 def extract_embeddings(image_bytes: bytes):
-    """Return list of {embedding, face_index, facial_area} for faces found in image."""
-    DeepFace = get_model()
-    # DeepFace.represent accepts img_path or numpy array; we save to temp bytes via numpy decode
-    import cv2
-    nparr = np.frombuffer(image_bytes, np.uint8)
-    img = cv2.imdecode(nparr, cv2.IMREAD_COLOR)
-    if img is None:
-        raise ValueError("Could not decode image")
-    reps = DeepFace.represent(
-        img_path=img,
-        model_name=settings.face_model_name,
-        detector_backend=settings.face_detector_backend,
-        enforce_detection=False,
-    )
-    results = []
-    for i, rep in enumerate(reps):
-        emb = rep.get("embedding")
-        if emb:
-            results.append({"face_index": i, "embedding": emb, "facial_area": rep.get("facial_area")})
-    return results
+    """Return list of {face_index, embedding, facial_area} for faces found in image."""
+    return get_engine().represent(decode_image(image_bytes))
+
+def _cached_vector(emb, model_id):
+    """Reference embeddings are cached as {"model": ..., "vector": [...]}. A cache computed
+    by another model (or the old bare-list format) is ignored and recomputed."""
+    if isinstance(emb, str):
+        emb = json.loads(emb)
+    if isinstance(emb, dict) and emb.get("model") == model_id:
+        return emb.get("vector")
+    return None
 
 def load_reference_embeddings(db, module_id: str):
     """Load reference embeddings for students enrolled in the module. Computes on the fly if missing."""
-    DeepFace = get_model()
+    model_id = get_engine().model_id
     rows = db.execute(text("""
         SELECT s.id::text as student_id, s.student_number, rp.id::text as photo_id,
                rp.swift_container, rp.swift_object_key, rp.embedding
@@ -74,24 +49,24 @@ def load_reference_embeddings(db, module_id: str):
 
     refs = []
     for r in rows:
-        emb = r["embedding"]
+        emb = _cached_vector(r["embedding"], model_id)
         if emb is None:
-            # compute embedding from reference photo stored in Swift/local
+            # compute embedding from the reference photo stored in Swift/local
             try:
                 img_bytes = storage.get_object(r["swift_container"], r["swift_object_key"])
                 faces = extract_embeddings(img_bytes)
-                if faces:
-                    emb = faces[0]["embedding"]
-                    db.execute(text("UPDATE reference_photos SET embedding=:e::jsonb WHERE id=:id"),
-                               {"e": json.dumps(emb), "id": r["photo_id"]})
-                    db.commit()
+                if not faces:
+                    logger.warning("No face found on reference photo %s", r["photo_id"])
+                    continue
+                # a reference photo should show one person: keep the biggest face
+                best = max(faces, key=lambda f: (f.get("facial_area") or {}).get("w", 0) * (f.get("facial_area") or {}).get("h", 0))
+                emb = best["embedding"]
+                db.execute(text("UPDATE reference_photos SET embedding=CAST(:e AS jsonb) WHERE id=:id"),
+                           {"e": json.dumps({"model": model_id, "vector": emb}), "id": r["photo_id"]})
+                db.commit()
             except Exception as e:
                 logger.warning("Failed to compute embedding for ref photo %s: %s", r["photo_id"], e)
                 continue
-        else:
-            # JSONB may come back as list or string depending on driver
-            if isinstance(emb, str):
-                emb = json.loads(emb)
         refs.append({"student_id": r["student_id"], "student_number": r["student_number"], "embedding": emb})
     return refs
 
@@ -144,7 +119,7 @@ def process_photo_uploaded(payload: dict):
         logger.info("Loaded %s reference embeddings", len(references))
 
         matches, recognized_student_ids, confidences = match_faces(
-            detected, references, settings.face_distance_threshold
+            detected, references, distance_threshold()
         )
 
         result_payload = {
@@ -155,32 +130,59 @@ def process_photo_uploaded(payload: dict):
             "recognized_student_ids": recognized_student_ids,
             "confidences": confidences,
             "matches": matches,
+            "model": get_engine().model_id,
         }
         publish_event(settings.kafka_topic_face_recognized, session_id, result_payload)
         logger.info("Published recognition result for session %s recognized=%s", session_id, len(recognized_student_ids))
     except Exception:
         logger.exception("Error processing photo.uploaded event")
+        # do not leave the session stuck in PROCESSING
+        try:
+            db.rollback()
+            if payload.get("session_id"):
+                db.execute(text("UPDATE attendance_sessions SET status='FAILED' WHERE id=:id"), {"id": payload["session_id"]})
+                db.commit()
+        except Exception:
+            logger.exception("Could not mark session as FAILED")
     finally:
         db.close()
 
 def _consumer_loop():
+    consume_forever(settings.kafka_topic_photo_uploaded, "face-recognition-service", process_photo_uploaded)
+
+_engine_error = None
+
+def _warmup_and_consume():
+    """Load (download) the models first, then start consuming Kafka events."""
+    global _engine_error
     try:
-        consumer = make_consumer(settings.kafka_topic_photo_uploaded, "face-recognition-service")
-        logger.info("Face recognition consumer listening on %s", settings.kafka_topic_photo_uploaded)
-        for msg in consumer:
-            process_photo_uploaded(msg.value)
-    except Exception:
-        logger.exception("Kafka consumer stopped")
+        get_engine()
+    except Exception as e:
+        _engine_error = str(e)
+        logger.exception("Face engine failed to load")
+        return
+    _consumer_loop()
 
 @app.on_event("startup")
 def startup():
-    t = threading.Thread(target=_consumer_loop, daemon=True)
+    t = threading.Thread(target=_warmup_and_consume, daemon=True)
     t.start()
+
+def _model_info():
+    from . import face_engine
+    e = face_engine._engine
+    return {
+        "engine": settings.face_engine,
+        "model": e.model_id if e else None,
+        "loaded": e is not None,
+        "error": _engine_error,
+        "detector": f"{settings.hf_detector_repo}/{settings.hf_detector_file}" if settings.face_engine == "huggingface" else settings.face_detector_backend,
+    }
 
 @app.get("/health")
 def health():
-    return {"status": "ok", "service": "face-recognition-service", "model": settings.face_model_name}
+    return {"status": "ok", "service": "face-recognition-service", **_model_info()}
 
 @app.get("/")
 def root():
-    return {"service": "face-recognition-service", "model": settings.face_model_name}
+    return {"service": "face-recognition-service", **_model_info()}

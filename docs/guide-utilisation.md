@@ -61,7 +61,7 @@ S003
 5. **face-recognition-service** (consumer Kafka) :
    - télécharge la photo depuis Swift ;
    - détecte les visages ;
-   - calcule les embeddings (DeepFace/Facenet, modèle pré-entraîné) ;
+   - calcule les embeddings (modèles Hugging Face `opencv/face_detection_yunet` + `opencv/face_recognition_sface`) ;
    - charge les photos/embeddings de référence des étudiants du module (Swift + PostgreSQL) ;
    - matche les visages (distance cosinus / seuil configurable) ;
    - publie `attendance.face.recognized`.

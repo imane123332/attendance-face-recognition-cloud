@@ -37,13 +37,15 @@ Flux :
 - **DB**: PostgreSQL 16 (données structurées uniquement)
 - **Stockage objet**: OpenStack Swift (photos + photos de référence)
 - **Messagerie**: Apache Kafka (+ Zookeeper)
-- **ML**: Hugging Face `sentence-transformers`/`facenet` style face embeddings via `transformers` + `opencv`/`face_recognition` (modèle: `hustvl/yolos-tiny` pour détection ou `Facenet` via `deepface`; implémentation par défaut: `DeepFace` avec backend `Facenet`, téléchargeable depuis HuggingFace/weights)
+- **ML** : deux modèles pré-entraînés téléchargés depuis **huggingface.co** avec `huggingface_hub` et exécutés par OpenCV (ONNX, CPU, sans TensorFlow) :
+  - détection : [`opencv/face_detection_yunet`](https://huggingface.co/opencv/face_detection_yunet) (visages + 5 points du visage, licence MIT) ;
+  - reconnaissance : [`opencv/face_recognition_sface`](https://huggingface.co/opencv/face_recognition_sface) (vecteur de 128 dimensions, 99,4 % sur LFW, licence Apache-2.0).
 - **Conteneurs**: Docker, Docker Compose (dev), Kubernetes (déploiement)
 - **IaC**: Heat (orchestration OpenStack)
 - **CI/CD**: GitHub Actions
 - **Observabilité**: Prometheus + Grafana + Loki (logs), OpenTelemetry (traces)
 
-> Note : le choix exact du modèle HF est paramétrable (`HF_FACE_MODEL`). Par défaut le projet utilise DeepFace (Facenet) dont les poids sont récupérables automatiquement; un modèle HF alternatif peut être branché via l'interface `FaceEmbedder`.
+> Note : les modèles sont paramétrables (`HF_DETECTOR_REPO`, `HF_RECOGNIZER_REPO`, `HF_REVISION`...). Ils sont téléchargés au build de l'image Docker, qui fonctionne donc sans accès à huggingface.co. L'ancien moteur DeepFace/Facenet reste disponible : `FACE_ENGINE=deepface`, avec une image construite par `--build-arg WITH_DEEPFACE=true`.
 
 ## Arborescence
 ```

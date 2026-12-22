@@ -83,8 +83,9 @@ jobs:
             ghcr.io/${{ github.repository_owner }}/${{ matrix.name }}:${{ github.sha }}
 
   deploy:
+    # Runner auto-hébergé présent sur le réseau du cluster (labels self-hosted, linux)
     needs: build-and-push
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     steps:
       - uses: actions/checkout@v4
@@ -97,5 +98,9 @@ jobs:
       - name: Deploy
         run: |
           kubectl apply -k infra/k8s/
-          kubectl -n attendance rollout status deploy/auth-service --timeout=120s || true
-          kubectl -n attendance rollout status deploy/attendance-service --timeout=120s || true
+          for pair in attendance-auth:auth-service attendance-student:student-service attendance-face:face-recognition-service attendance-attendance:attendance-service attendance-notification:notification-service attendance-frontend:frontend; do
+            img=${pair%%:*}; dep=${pair##*:}
+            kubectl -n attendance set image deploy/$dep $dep=ghcr.io/${{ github.repository_owner }}/$img:${{ github.sha }}
+          done
+          kubectl -n attendance rollout status deploy/auth-service --timeout=180s
+          kubectl -n attendance rollout status deploy/attendance-service --timeout=180s
